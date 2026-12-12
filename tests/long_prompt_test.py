@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """验证共享池：发一个超过旧预算（40960）的长 prompt，看是否被完整接收。
-旧行为下 KV 只保 40960，超出部分会被压缩；pool=131072 应能完整容纳。"""
+旧行为下 KV 只保 40960，超出部分会被压缩；pool=196608 应能完整容纳。"""
 import json
 import os
 import time
@@ -40,7 +40,7 @@ filler = UNIT * REPEAT
 prompt = filler + "\n\n上面这段文字反复出现，请只回复三个字：已收到"
 
 print("填充文本约 %d 字，完整 prompt 约 %d 字符" % (len(filler), len(prompt)))
-print("旧配置 KV 只保 40960 token，超出会被压缩；现在共享池是 131072。\n")
+print("旧配置 KV 只保 40960 token，超出会被压缩；现在共享池是 196608。\n")
 
 body = json.dumps({
     "model": MODEL,

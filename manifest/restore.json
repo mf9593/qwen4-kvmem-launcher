@@ -187,7 +187,7 @@
     {
       "n": 6,
       "action": "dry_run",
-      "detail": "Run `python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1 dry`. It must print the resolved argument list and exit without starting the server. Fix any path error here, not after a one-minute model load."
+      "detail": "Run `python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry`. It must print the resolved argument list and exit without starting the server. Fix any path error here, not after a one-minute model load."
     },
     {
       "n": 7,
@@ -202,7 +202,7 @@
   ],
 
   "launch": {
-    "verified_command": "python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1",
+    "verified_command": "python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704",
     "dry_run_suffix": " append `dry` to print the resolved config without starting",
     "positional": [
       "mode: speed | quality | long | lan (default long)",
@@ -246,9 +246,9 @@
   },
 
   "recommended_config_12gb": {
-    "command": "kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1",
-    "context_tokens": 262144,
-    "kv_pool_tokens": 131072,
+    "command": "kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704",
+    "context_tokens": 200704,
+    "kv_pool_tokens": 196608,
     "max_output_tokens": 32768,
     "thinking_cap_tokens": 8192,
     "retained_sessions": 1,
@@ -256,6 +256,9 @@
       "decode_tok_per_s_short": "80-86, noisy (measured 69.0 / 79.9 / 86.3); elastic build 88.3; neither switch 76.5",
       "decode_tok_per_s_at_85k_context": "50.9 / 58.6 / 60.9 on consecutive runs 1/2/3; 32.7 on the elastic build",
       "decode_tok_per_s_at_107k_context": "33-36 in a real agent session",
+      "decode_tok_per_s_at_160k_context": "41.9 / 45.4 / 48.8 across three full recomputes with pool=196608 and the KV kept complete; 37-39 when pool=131072 forces compression to 98K",
+      "vram_at_160k": "10.2-10.4 GB, lower than the compressed 128K case at 10.8 GB, because the complete KV spills to host RAM instead of crowding the expert cache",
+      "cold_prefill_160k": "280-400 s for a fresh 160K prompt (400-570 tok/s). Incremental turns on the same live conversation take 1-2 s. sess=1 has one slot, so any other request evicts it and the next turn pays the rebuild.",
       "decode_tok_per_s_at_42k_context": "45.9 / 52.1 / 59.9 on consecutive runs 1/2/3",
       "prefill_tok_per_s": "640-740; 651 to 737 at 42K context across consecutive runs",
       "mtp_accept_rate": "88-93%, 1.42-1.44 tokens per step",
@@ -359,13 +362,25 @@
       "id": "pool_full_window",
       "symptom": "System memory saturates and the machine pages",
       "cause": "pool=262144 keeps roughly 5.9 GB of KV per conversation; with more than one retained session it does not fit in 32 GB.",
-      "fix": "pool=131072 with sess=1. Beyond 100000 input tokens the host RAM is the limit, not the pool."
+      "fix": "pool=196608 with sess=1 (ctx=200704). Beyond 100000 input tokens the host RAM is the limit, not the pool."
+    },
+    {
+      "id": "pool_raise_is_faster",
+      "symptom": "Raising pool from 131072 to 196608 made a 160K conversation faster and used less VRAM",
+      "cause": "A compressed KV sits entirely in VRAM and crowds the expert cache. A complete KV spills part of itself to host RAM (--host-mib 20480), leaving VRAM for experts. On a 32 GB machine memory is the cheaper resource.",
+      "fix": "When a conversation outgrows the pool, raise pool rather than accepting compression. Measured at 160K: 37-39 tok/s and 10.8 GB with pool=131072, versus 41.9-48.8 tok/s and 10.2-10.4 GB with pool=196608. Remember ctx >= pool + 1024."
+    },
+    {
+      "id": "cold_rebuild_160k",
+      "symptom": "A request on a 160K conversation sits silent for about five minutes before any output",
+      "cause": "Prefill only reuses the KV of the same growing conversation. A fresh prompt, a new session, or any interrupting request forces a full 160K recompute at 400-570 tok/s.",
+      "fix": "Keep one conversation alive. Do not run benchmarks or second clients against the same server while a long session is in use: sess=1 has a single slot, so a probe evicts it and the next real turn pays the full rebuild."
     },
     {
       "id": "pool_lower_no_gain",
       "symptom": "Lowering pool from 131072 to 98304 to free VRAM does not change speed",
       "cause": "pool is the KV allowance ceiling, not a pre-allocation. Measured VRAM is 10.4 GB at 8K context and 10.9 GB at 42K, so the KV grows on demand and the ceiling is never reached. Lowering it only makes compression kick in sooner.",
-      "fix": "Leave pool at 131072. To free VRAM for the expert cache, use elastic instead."
+      "fix": "Leave pool at 196608 (with ctx=200704). Raising it is the better trade when a conversation outgrows the pool: a complete KV that spills to host RAM beats a compressed KV that sits in VRAM."
     },
     {
       "id": "long_context_slow",

@@ -72,10 +72,10 @@ only on a multi-GPU box.
 
 ```bash
 # everyday: LAN listening + API key
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
 
 # dry run: resolve and print the configuration, start nothing (use this first)
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1 dry
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
 
 # re-apply the upstream patch only
 python kvmem_start.py fix
@@ -154,7 +154,7 @@ max + 8192 <= ctx
 
 ## Measured on RTX 3060 12 GB / 32 GB DDR4-2667
 
-### Recommended: `lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1`
+### Recommended: `lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
 
 | Metric | Result |
 |---|---|
@@ -163,9 +163,11 @@ max + 8192 <= ctx
 | Same, neither switch | 76.5 tok/s (79.2 / 76.5 / 63.4) |
 | **85,000-token context** | **50.9 → 58.6 → 60.9 tok/s** (consecutive runs 1/2/3) |
 | 85,000-token, `elastic` build | 32.7 tok/s |
+| **160,000-token context** | **41.9 → 48.8 tok/s** (kept complete; VRAM only 10.2–10.4 GB) |
 | **107,000-token context** | **33–36 tok/s** (real agent session) |
 | 42,000-token context | 45.9 → 52.1 → 59.9 tok/s |
-| Prefill | 535–740 tok/s (slower as context grows; about 400 at 98K) |
+| Prefill, cold | 535–740 tok/s; a fresh 160K prompt takes **280–400 s** |
+| Prefill, incremental turn | **1–2 s** (cache hit, only the new few dozen tokens) |
 | MTP accept rate | 88–93%, 1.42–1.44 tokens per step |
 | Expert cache hit rate | 93.5% at 85K, 53–73% at 107K |
 | Vision — first image / follow-up | **3.6 s / 0.73 s** |
@@ -184,7 +186,7 @@ VRAM to the MoE expert cache, up to 1 GB (the worker default ceiling is only
 The borrowed VRAM is returned when decode finishes, so **a VRAM snapshot will not
 show it working** — only the speed changes.
 
-### Long input behaviour (shared pool 131072)
+### Long input behaviour (shared pool 196608)
 
 | Input tokens | Prefill | Time | Peak RAM |
 |---|---|---|---|
@@ -193,6 +195,35 @@ show it working** — only the speed changes.
 | 170,037 | 452 tok/s | 377 s | **95% (dangerous)** |
 
 **Safe limit: a single prompt of 100,000 tokens or less (about 180,000 Chinese characters).**
+
+### Choosing `ctx` and `pool`
+
+```
+ctx      200,704   <- window: how much you may send
+pool     196,608   <- pool: prompt + output share this
+max       32,768   <- reserved for output
+reserve    1,024   <- server.py keeps this -> ctx >= pool + 1024
+──────────────────────────────────────────────────────────
+usable input = pool - max = 163,840 (160K)
+```
+
+**`ctx` is what you are allowed to send; `pool` is what is actually remembered.**
+Past `pool` it compresses silently; past `ctx` server.py rejects the request.
+
+A counter-intuitive measurement: **raising `pool` makes long context faster, not slower.**
+
+| 160K-token conversation | `pool=131072` (compressed to 98K) | `pool=196608` (complete) |
+|---|---|---|
+| decode | 37–39 tok/s | **41.9–48.8 tok/s** |
+| VRAM | 10,788 MiB | **10,202–10,380 MiB** |
+
+A compressed KV occupies VRAM that the expert cache needs. A complete KV spills part of
+itself to host RAM (`--host-mib 20480`), freeing VRAM for experts. **On a 32 GB machine,
+memory is the cheaper resource.**
+
+Cost: building a 160K conversation the first time takes **280–400 s** of full recompute.
+Once built, incremental turns cost **1–2 s**. Switching sessions or letting another
+request interrupt (`sess=1` has one slot) means paying that rebuild again.
 
 ### Reasoning effort `effort=` measured
 
