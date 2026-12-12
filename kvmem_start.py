@@ -13,11 +13,27 @@ import socket
 import subprocess
 import sys
 
-ROOT = r"C:\KVMem\kvmem-v0.20.poly1"
+# Paths default to the reference layout, but each one can be overridden from
+# the environment, so the same file works on a different drive layout without
+# editing code:
+#   KVMEM_ROOT        engine directory (contains runtime/, workers/, tools/)
+#   KVMEM_MODEL       full path to the first .gguf shard (wins over the two below)
+#   KVMEM_MODEL_DIR   directory holding all .gguf files; the shard name is derived
+#   KVMEM_MMPROJ      full path to mmproj; defaults to the model directory
+#   KVMEM_GPU         GPU UUID from nvidia-smi; auto-detected when unset
+#   KVMEM_API_KEY     API key; otherwise read from api.key next to this file
+ROOT = os.environ.get("KVMEM_ROOT") or r"C:\KVMem\kvmem-v0.20.poly1"
 PY = os.path.join(ROOT, "runtime", "python", "python.exe")
-MODEL = r"C:\AI\Models\Qwen4-35B-A3B\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+_MODEL_DEFAULT_DIR = r"C:\AI\Models\Qwen4-35B-A3B"
+_MODEL_DEFAULT_NAME = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+MODEL = (os.environ.get("KVMEM_MODEL")
+         or os.path.join(os.environ.get("KVMEM_MODEL_DIR") or _MODEL_DEFAULT_DIR,
+                         _MODEL_DEFAULT_NAME))
+MODEL_DIR = os.path.dirname(os.path.abspath(MODEL))
 VISION_WORKER = os.path.join(ROOT, "workers", "polystrata", "strata-vision.exe")
-MMPROJ = r"C:\AI\Models\Qwen4-35B-A3B\mmproj-BF16.gguf"
+# mmproj sits beside the model by convention, so it follows MODEL instead of
+# being an independent hard-coded path that silently goes stale.
+MMPROJ = os.environ.get("KVMEM_MMPROJ") or os.path.join(MODEL_DIR, "mmproj-BF16.gguf")
 # GPU selector passed to the worker. Defaults to the first CUDA device so the
 # script stays portable; override with KVMEM_GPU="GPU-xxxx" if you need a specific card.
 def _detect_gpu():
@@ -41,7 +57,7 @@ GPU = _detect_gpu()
 _KEY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "api.key")
 
 
-def _load_api_key():
+def _load_api_key(write=True):
     env = os.environ.get("KVMEM_API_KEY", "").strip()
     if env:
         return env
@@ -53,15 +69,16 @@ def _load_api_key():
     except OSError:
         pass
     generated = secrets.token_urlsafe(24)
-    try:
-        with open(_KEY_FILE, "w", encoding="utf-8") as handle:
-            handle.write(generated + "\n")
-    except OSError:
-        pass
+    if write:                       # a dry run must not touch the disk
+        try:
+            with open(_KEY_FILE, "w", encoding="utf-8") as handle:
+                handle.write(generated + "\n")
+        except OSError:
+            pass
     return generated
 
 
-API_KEY = _load_api_key()
+API_KEY = _load_api_key(write=not ("dry" in sys.argv or "--dry" in sys.argv))
 
 
 def _detect_lan_ip():

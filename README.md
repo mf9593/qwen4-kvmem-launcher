@@ -1,9 +1,12 @@
 # Qwen4-35B-A3B · KVMem 优化启动器
 
+**中文** | [English](README.en.md)
+
 给 [KVMem PolyStrata](https://github.com/kvmem/kvmem) 引擎写的中文启动器与参数调优方案，针对 **RTX 3060 12GB + 32GB 内存** 这类消费级配置。
 
-> 本仓库**只包含启动脚本与配置文档**，不包含模型权重、推理引擎本体和 Python 运行时。
-> 你需要自行准备 KVMem v0.20.poly1 与 Qwen4-35B-A3B 的 GGUF。
+> 本仓库**只包含启动脚本、复原脚本与配置文档**，不包含模型权重、推理引擎本体和 Python 运行时。
+> 下载地址、精确字节数与 SHA-256 都在 [`manifest/restore.json`](manifest/restore.json)，
+> 逐步复原见 [`REPRODUCE.md`](REPRODUCE.md)。
 
 ---
 
@@ -18,6 +21,24 @@ KVMem 官方启动器参数很多，且默认值在 12GB 卡上不一定合适�
 
 ---
 
+## 三种复原方式
+
+| 方式 | 做法 | 适合 |
+|---|---|---|
+| 全自动 | `python scripts/bootstrap.py` | 推荐。下载 + 校验 + 解压 + 生成密钥一条命令 |
+| 手动 | 按 `REPRODUCE.md` §2 逐个下载并校验 | 想自己控制下载器 |
+| 交给 AI | 把 `REPRODUCE.md` §3 的指令块 + 仓库链接发给 AI | 完全不熟悉命令行的情况 |
+
+`bootstrap.py` 只用标准库，支持断点续传（22GB 分片中断后不重下），下载完成严格校验 SHA-256。
+
+```bash
+python scripts/bootstrap.py --dry      # 先看计划，不写任何文件
+python scripts/bootstrap.py            # 真正执行
+python scripts/bootstrap.py --mirror   # Hugging Face 不通时走镜像
+```
+
+---
+
 ## 快速开始
 
 ### 1. 前置条件
@@ -25,21 +46,23 @@ KVMem 官方启动器参数很多，且默认值在 12GB 卡上不一定合适�
 | 项目 | 要求 |
 |---|---|
 | 引擎 | KVMem v0.20.poly1（PolyStrata 后端）|
-| 模型 | Qwen4-35B-A3B Q4_K_M GGUF + `mmproj-BF16.gguf`（看图需要）|
+| 模型 | Qwen4-35B-A3B `UD-Q4_K_M` + `mmproj-BF16.gguf` + `mtp-…-Q8_0.gguf` |
 | 显卡 | NVIDIA CUDA，建议 12GB+ |
 | 内存 | 32GB（低于 32GB 会频繁换页）|
+| 磁盘 | 80GB 空闲（下载包 + 解压引擎 + 模型）|
 | Python | 引擎自带的 `runtime/python` 即可 |
 
-### 2. 修改路径
+### 2. 路径
 
-打开 `kvmem_start.py`，改顶部这几行成你自己的路径：
+默认值与参考机器一致。每一项都可以用环境变量覆盖，**换盘符不用改代码**：
 
-```python
-ROOT = r"C:\KVMem\kvmem-v0.20.poly1"                      # 引擎目录
-PY = os.path.join(ROOT, "runtime", "python", "python.exe")
-MODEL = r"C:\AI\Models\Qwen4-35B-A3B\...-00001-of-00002.gguf"
-MMPROJ = r"C:\AI\Models\Qwen4-35B-A3B\mmproj-BF16.gguf"
+```bat
+set KVMEM_ROOT=C:\KVMem\kvmem-v0.20.poly1
+set KVMEM_MODEL_DIR=D:\Models\Qwen4-35B-A3B
+set KVMEM_MMPROJ=D:\Models\Qwen4-35B-A3B\mmproj-BF16.gguf
 ```
+
+`mmproj` 默认跟随模型目录，不会再出现"模型换了、mmproj 还指着旧路径"的错位。
 
 `GPU` 不用改 —— 脚本会自动探测第一块 CUDA 卡，多卡时用 `KVMEM_GPU="GPU-xxxx"` 指定。
 
@@ -181,12 +204,41 @@ curl -s -H "Authorization: Bearer <密钥>" http://127.0.0.1:18200/props
 
 ---
 
+## 仓库结构
+
+```
+kvmem_start.py            启动器本体
+start-example.bat         双击即用的 .bat 示例
+scripts/bootstrap.py      下载 + 校验 + 解压 + 生成密钥（断点续传）
+manifest/restore.json     机器可读清单：URL、字节数、SHA-256、参数、验收项、已知坑
+tests/                    5 个只读探针（见下）
+REPRODUCE.md              逐步复原手册（中英对照）
+PATCH.md                  唯一必需的上游补丁，带上下文
+THIRD-PARTY.md            未随仓库分发内容的来源与许可
+```
+
+5 个探针，均只读、可反复跑：
+
+| 脚本 | 验证什么 |
+|---|---|
+| `tests/quick_bench.py` | 稳态 decode 速度（前 6 轮预热丢弃）|
+| `tests/bench_mtp.py` | 投机解码是否真的生效（每步产出 token 数）|
+| `tests/probe_vision.py` | 多模态请求的 content 结构要求 |
+| `tests/long_prompt_test.py` | 远超 40960 token 的输入能否完整接收 |
+| `tests/full_check.py` | 13 项回归：health、models、流式、看图、tools、三档 effort、401、400、stop 序列 |
+
+密钥不在脚本里：从 `KVMEM_API_KEY` 或同目录 `api.key` 读取，都没有时留空（本机模式无密钥也能跑）。
+
+---
+
 ## 许可
 
-本仓库的启动脚本与文档为 **MIT License**（见 `LICENSE`）。
+本仓库的启动脚本、复原脚本与文档为 **MIT License**（见 `LICENSE`）。
 
 上游依赖的许可：
 - **KVMem** — Apache-2.0
 - **PolyStrata** — MIT（Copyright © 2026 Niko1221 and the Strata contributors；© 2026 VecSzn and the PolyStrata contributors）
+- **Qwen4-35B-A3B** 及其 GGUF 量化 — Apache-2.0
 
-本仓库不包含上述项目的任何代码，仅在运行时调用。
+本仓库不包含上述项目的任何代码或权重，仅在运行时调用。
+来源、上游 commit 与补丁链、以及"为什么不分发权重"的说明见 [`THIRD-PARTY.md`](THIRD-PARTY.md)。

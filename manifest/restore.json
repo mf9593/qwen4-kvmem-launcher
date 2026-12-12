@@ -1,0 +1,380 @@
+{
+  "schema": "qwen4-kvmem-restore/1",
+  "revision": "2026-12-12",
+  "title": "Qwen4-35B-A3B on KVMem PolyStrata - machine-readable restore manifest",
+  "purpose": "Everything an automated agent needs to rebuild a working local Qwen4-35B-A3B inference server on Windows from this repository alone. Read `steps` in order. Every download carries an exact byte size and SHA-256 so nothing has to be trusted on faith.",
+
+  "scope": {
+    "contains": [
+      "launcher (kvmem_start.py)",
+      "restore automation (scripts/bootstrap.py)",
+      "test and benchmark probes (tests/)",
+      "this manifest (URLs, sizes, hashes, parameters, validation)",
+      "documentation (README.md, README.en.md, REPRODUCE.md, PATCH.md, THIRD-PARTY.md)"
+    ],
+    "excludes": [
+      "model weights (*.gguf) - 35 GB, downloaded from Hugging Face by the user",
+      "inference engine binaries - 746 MB, downloaded from the upstream GitHub release",
+      "the API key - generated locally on first run"
+    ]
+  },
+
+  "license": {
+    "this_repository": "MIT",
+    "engine_kvmem": "Apache-2.0 (https://github.com/kvmem/kvmem)",
+    "engine_polystrata": "MIT (https://github.com/simplexai-labs/PolyStrata)",
+    "model_qwen4": "Apache-2.0 (https://huggingface.co/Qwen/Qwen4-35B-A3B)",
+    "model_quants": "Apache-2.0 (https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)",
+    "redistribution_note": "No weights and no engine binaries are redistributed here. Only URLs, hashes and configuration are published."
+  },
+
+  "hardware": {
+    "verified_on": {
+      "gpu": "NVIDIA RTX 3060 12 GB",
+      "cpu": "Intel Core i5-11400",
+      "ram_gb": 32,
+      "ram_speed": "DDR4-2667",
+      "os": "Windows 10/11 x64",
+      "note": "The GPU drives no display (desktop is on the iGPU), so the full 12 GB is available to the model."
+    },
+    "minimum": {
+      "gpu": "NVIDIA CUDA, 12 GB VRAM (RTX 20/30/40 series or V100)",
+      "ram_gb": 32,
+      "disk_gb": 40,
+      "note": "A separate GPU for the display is strongly recommended; a 12 GB card that also drives the desktop loses 1-2 GB to the compositor."
+    },
+    "vram_tiers": [
+      {
+        "vram_gb": 8,
+        "quant": "UD-IQ3_XXS",
+        "expect": "Tight. Use vision=cpu and max=8192. Not verified on this machine."
+      },
+      {
+        "vram_gb": 12,
+        "quant": "UD-Q4_K_M",
+        "expect": "Verified. Recommended parameters below. About 10.3 GB of the 12 GB is used."
+      },
+      {
+        "vram_gb": 16,
+        "quant": "UD-Q4_K_M",
+        "expect": "Comfortable. pool up to 196608. Not verified on this machine."
+      },
+      {
+        "vram_gb": 24,
+        "quant": "UD-Q5_K_M or UD-Q6_K",
+        "expect": "pool=262144 fits, max=65536 viable. Not verified on this machine."
+      }
+    ]
+  },
+
+  "target_layout": {
+    "engine_root": "C:\\KVMem\\kvmem-v0.20.poly1",
+    "model_dir": "C:\\AI\\Models\\Qwen4-35B-A3B",
+    "launcher_dir": "any directory, e.g. C:\\AI",
+    "required_files_after_restore": [
+      "C:\\KVMem\\kvmem-v0.20.poly1\\runtime\\python\\python.exe",
+      "C:\\KVMem\\kvmem-v0.20.poly1\\tools\\polystrata\\server.py",
+      "C:\\KVMem\\kvmem-v0.20.poly1\\workers\\polystrata\\strata-poly.exe",
+      "C:\\KVMem\\kvmem-v0.20.poly1\\workers\\polystrata\\strata-vision.exe",
+      "C:\\KVMem\\kvmem-v0.20.poly1\\backends\\polystrata",
+      "C:\\AI\\Models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "C:\\AI\\Models\\Qwen4-35B-A3B\\Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+      "C:\\AI\\Models\\Qwen4-35B-A3B\\mmproj-BF16.gguf",
+      "C:\\AI\\Models\\Qwen4-35B-A3B\\mtp-Qwen4-35B-A3B-Q8_0.gguf"
+    ],
+    "paths_are_configurable_via": {
+      "ROOT": "env KVMEM_ROOT or edit the ROOT constant in kvmem_start.py",
+      "MODEL": "env KVMEM_MODEL_DIR or edit the MODEL constant in kvmem_start.py",
+      "GPU": "env KVMEM_GPU (nvidia-smi UUID); auto-detected when unset",
+      "API_KEY": "env KVMEM_API_KEY, else an api.key file, else generated"
+    }
+  },
+
+  "downloads": [
+    {
+      "id": "engine",
+      "what": "KVMem v0.20.poly1 PolyStrata runtime, Windows x64, NVIDIA RTX 20/30/40 + V100",
+      "url": "https://github.com/kvmem/kvmem/releases/download/v0.20.poly1/kvmem-v0.20.poly1-windows-x64-nvidia-rtx20-30-40-v100-polystrata.zip",
+      "size_bytes": 746546600,
+      "sha256": "c58fbfbc33dddbe4534f2005ce172563cca86c266b44d6e1bd95a24b8fb4ebca",
+      "sha256_source": "https://github.com/kvmem/kvmem/releases/download/v0.20.poly1/kvmem-v0.20.poly1-windows-x64-nvidia-rtx20-30-40-v100-polystrata.zip.sha256",
+      "sha256_verified": "The local copy used to write this manifest matched both the published .sha256 file and a local certutil hash.",
+      "extract_to": "C:\\KVMem",
+      "archive_has_single_top_level_dir": "kvmem-v0.20.poly1",
+      "yields": "C:\\KVMem\\kvmem-v0.20.poly1",
+      "release_page": "https://github.com/kvmem/kvmem/releases/tag/v0.20.poly1",
+      "alternative_platforms": {
+        "amd_rx6000": "kvmem-v0.20.poly1-windows-x64-amd-rx6000-polystrata.zip (214961526 bytes)",
+        "amd_rx7000": "kvmem-v0.20.poly1-windows-x64-amd-rx7000-polystrata.zip (261431958 bytes)",
+        "amd_rx9000": "kvmem-v0.20.poly1-windows-x64-amd-rx9000-polystrata.zip (584848751 bytes)",
+        "nvidia_rtx50": "kvmem-v0.20.poly1-windows-x64-nvidia-rtx50-polystrata.zip",
+        "note": "Same release tag and same URL prefix. The bundled Python runtime and worker binaries differ per platform. Only the NVIDIA 20/30/40 build was tested here."
+      }
+    },
+    {
+      "id": "model-main-1",
+      "what": "Qwen4-35B-A3B UD-Q4_K_M shard 1 of 2 (Unsloth Dynamic quant)",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "mirror_url": "https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "size_bytes": 23664328800,
+      "sha256": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
+      "sha256_source": "Hugging Face LFS oid at main, 2026-12-12",
+      "reference_machine_hash": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76",
+      "hash_drift_expected": true,
+      "save_as": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "note": "This shard holds the per-layer n-gram embedding table (~14 GB). KVMem reads it with the rest of the model; do not split or rename.",
+      "hash_drift_detail": "Unsloth replaced block 40 (Qwen's MTP weights) of this shard several times on 2026-12-07 and again around 2026-12-09, without changing the file size (23664328800 bytes in every revision checked). The copy on the reference machine hashes to e726deb2..., while the current upstream main hashes to d37d1909.... Both load and run; they differ only in that block. Treat the SIZE as the hard check and the hash as advisory for this one file. The other three files match exactly."
+    },
+    {
+      "id": "model-main-2",
+      "what": "Qwen4-35B-A3B UD-Q4_K_M shard 2 of 2",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+      "mirror_url": "https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+      "size_bytes": 11520258240,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+      "save_as": "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
+    },
+    {
+      "id": "model-vision",
+      "what": "Vision tower (mmproj) for image input",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-BF16.gguf",
+      "mirror_url": "https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-BF16.gguf",
+      "size_bytes": 902822144,
+      "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+      "save_as": "mmproj-BF16.gguf",
+      "optional": false,
+      "note": "Required for vision= keyword. Without it the launcher falls back to text only and image requests return 400."
+    },
+    {
+      "id": "model-mtp",
+      "what": "1-layer MTP head for speculative decoding",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+      "mirror_url": "https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+      "size_bytes": 2006805984,
+      "sha256": "09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6",
+      "save_as": "mtp-Qwen4-35B-A3B-Q8_0.gguf",
+      "optional": true,
+      "note": "Without it mtp_drafts is ignored and decode drops to roughly 50 tok/s instead of 72."
+    }
+  ],
+
+  "steps": [
+    {
+      "n": 1,
+      "action": "verify_hardware",
+      "detail": "Confirm an NVIDIA GPU with at least 12 GB VRAM and at least 32 GB system RAM. Run `nvidia-smi` and record the GPU UUID; it is needed only if the machine has more than one card."
+    },
+    {
+      "n": 2,
+      "action": "download",
+      "detail": "Fetch every entry in `downloads` with matching `size_bytes` and `sha256`. Use `mirror_url` if `huggingface.co` is unreachable. Verify each file before proceeding: `certutil -hashfile <file> SHA256`."
+    },
+    {
+      "n": 3,
+      "action": "place_engine",
+      "detail": "Extract the engine zip into C:\\KVMem so that C:\\KVMem\\kvmem-v0.20.poly1\\VERSION exists. Do not rename the top-level folder."
+    },
+    {
+      "n": 4,
+      "action": "place_models",
+      "detail": "Create C:\\AI\\Models\\Qwen4-35B-A3B and put all four .gguf files there, keeping the exact filenames from `save_as`. The two main shards must sit side by side."
+    },
+    {
+      "n": 5,
+      "action": "place_launcher",
+      "detail": "Copy kvmem_start.py into C:\\AI (or any folder) and adjust the ROOT and MODEL constants at the top if the directories differ from `target_layout`."
+    },
+    {
+      "n": 6,
+      "action": "dry_run",
+      "detail": "Run `python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1 dry`. It must print the resolved argument list and exit without starting the server. Fix any path error here, not after a one-minute model load."
+    },
+    {
+      "n": 7,
+      "action": "first_start",
+      "detail": "Run the same command without `dry`. Expect about 60 seconds of model loading, then a line starting with `ready:`. The banner prints the LAN URL and the generated API key. The window must stay open."
+    },
+    {
+      "n": 8,
+      "action": "validate",
+      "detail": "Run the checks in `validation` in order. Every one must pass before the deployment is considered restored."
+    }
+  ],
+
+  "launch": {
+    "verified_command": "python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1",
+    "dry_run_suffix": " append `dry` to print the resolved config without starting",
+    "positional": [
+      "mode: speed | quality | long | lan (default long)",
+      "mtp_drafts: 0-3 (default 2; 2 measured best on this machine)",
+      "kv_type: q8_0 | f16 | int8 | fp8 (default q8_0)"
+    ],
+    "presets": {
+      "speed": "--context 16384 --budget 2048 --prefill 512, host-mib 16384",
+      "quality": "--context 32768 --budget 12288 --prefill 512 --sink 10240, host-mib 16384",
+      "long": "--context 262144 --budget 2048 --prefill 512, host-mib 20480",
+      "lan": "same as long, plus --host 0.0.0.0 and API key enforcement"
+    },
+    "named_parameters": {
+      "ctx=NNNN": "override the context window, e.g. ctx=65536 (4x faster prefill than 256K)",
+      "max=NNNN": "max output tokens; thinking tokens are spent from this same budget",
+      "tb=NNNN": "hard cap on thinking tokens, 0 = derive from max (3/4 of max)",
+      "effort=X": "none | minimal | low | medium | high | xhigh | max; wins over think=",
+      "think=X": "default | off | on (only reaches two of the seven gears)",
+      "name=X": "model id announced by /v1/models, letters/digits/._- only",
+      "vision=X": "gpu (elastic, default) | keep (resident) | cpu | none",
+      "vidle=NN": "idle seconds before an elastic GPU encoder unloads (default 120)",
+      "pool=NNNN": "one shared KV pool for prompt + generation; must be >= max+8192 and <= ctx",
+      "sess=NN": "retained conversation histories, 1-16 (worker default 4; 1 uses the least RAM)"
+    },
+    "validation_rules_enforced_by_launcher": [
+      "pool >= max + 8192",
+      "pool <= ctx",
+      "max + 8192 <= ctx",
+      "name= restricted to [A-Za-z0-9._-]",
+      "sess= restricted to 1..16",
+      "tb= must be a non-negative integer"
+    ]
+  },
+
+  "recommended_config_12gb": {
+    "command": "kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1",
+    "context_tokens": 262144,
+    "kv_pool_tokens": 131072,
+    "max_output_tokens": 32768,
+    "thinking_cap_tokens": 8192,
+    "retained_sessions": 1,
+    "measured": {
+      "decode_tok_per_s": "72-74 typical, 68-77.5 observed range",
+      "prefill_tok_per_s": "640-690",
+      "mtp_accept_rate": "88-93%, 1.42-1.44 tokens per step",
+      "vram_used_gb": "about 10.3 of 12",
+      "vision_first_image_s": 8.9,
+      "vision_next_image_s": 1.2,
+      "long_prompt": "57837 tokens accepted intact, prefill 688 tok/s, 84 s, 52% RAM",
+      "memory_safe_limit": "single prompt <= 100000 tokens (about 180000 Chinese characters)"
+    }
+  },
+
+  "validation": [
+    {
+      "check": "health",
+      "cmd": "curl -s -o NUL -w \"%{http_code}\" http://127.0.0.1:18200/health",
+      "expect": "200"
+    },
+    {
+      "check": "models_list",
+      "cmd": "curl -s -H \"Authorization: Bearer <KEY>\" http://127.0.0.1:18200/v1/models",
+      "expect": "JSON containing the model id from name= (default Qwen4-35B-A3B). If it returns {\"data\": []}, see `pitfalls.models_list_empty`."
+    },
+    {
+      "check": "text_completion",
+      "cmd": "python tests/quick_bench.py",
+      "expect": "warm-up lines then a steady-state median above 65 tok/s on the 12 GB reference machine. Any number is fine on other hardware; what matters is that it returns tokens at all."
+    },
+    {
+      "check": "mtp_active",
+      "cmd": "python tests/bench_mtp.py",
+      "expect": "tokens per step above 1.3. If it prints 1.0, the MTP head is not loaded."
+    },
+    {
+      "check": "vision",
+      "cmd": "python tests/probe_vision.py",
+      "expect": "image plus text accepted; image alone rejected with 400 and the message about text beside the image."
+    },
+    {
+      "check": "full_regression",
+      "cmd": "python tests/full_check.py",
+      "expect": "13 of 13 checks pass (health, models, streaming, vision, tool definitions, three effort gears, 401 without key, 400 on empty input, stop sequence)."
+    },
+    {
+      "check": "long_prompt",
+      "cmd": "python tests/long_prompt_test.py",
+      "expect": "a prompt well above 40960 tokens is accepted and answered, proving the shared pool is active. Watch RAM; abort if it approaches 90%."
+    }
+  ],
+
+  "api": {
+    "base_url": "http://127.0.0.1:18200/v1",
+    "lan_url": "http://<machine-ip>:18200/v1",
+    "openai_compatible": true,
+    "endpoints": ["/health", "/v1/models", "/v1/chat/completions", "/props"],
+    "auth": "When started with `lan`, every /v1 request needs `Authorization: Bearer <KEY>` or `x-api-key: <KEY>`. Requests without it get 401.",
+    "key_creation_order": ["env KVMEM_API_KEY", "api.key next to kvmem_start.py", "generated and written to api.key on first run"],
+    "model_field": "Use the id printed in the banner (default Qwen4-35B-A3B). Do not rely on /v1/models before the first completion; see pitfalls."
+  },
+
+  "pitfalls": [
+    {
+      "id": "models_list_empty",
+      "symptom": "Client reports it cannot list models; GET /v1/models returns {\"data\": []}",
+      "cause": "KVMem loads the model lazily on the first request and lists nothing until then. A client that enumerates models first never sends that request.",
+      "fix": "Run `python kvmem_start.py fix`. It re-adds \"switch_on_request\": true to tools/polystrata/server.py. The launcher also does this automatically on every start, and re-does it after an engine upgrade wipes the change. See PATCH.md."
+    },
+    {
+      "id": "image_needs_text",
+      "symptom": "400 KVMem query needs text beside the image",
+      "cause": "The image part has no non-empty text sibling. An empty string counts as absent.",
+      "fix": "Always send a non-empty text part in the same message as the image."
+    },
+    {
+      "id": "empty_answer",
+      "symptom": "Response has reasoning but the answer body is empty",
+      "cause": "Thinking consumed the whole max_tokens budget.",
+      "fix": "Raise max= or lower tb=, or use effort=low."
+    },
+    {
+      "id": "mtp_drafts_three",
+      "symptom": "Speed drops after raising mtp_drafts to 3",
+      "cause": "Measured 47.8 tok/s at drafts=3 versus 58.2 at drafts=2. Efficiency per step falls from 0.50 to 0.43.",
+      "fix": "Keep mtp_drafts at 2."
+    },
+    {
+      "id": "vision_keep",
+      "symptom": "Text decode drops by about 40% after enabling resident vision",
+      "cause": "vision=keep pins about 1284 MiB of VRAM permanently and squeezes the MoE expert cache. Measured 40.0 tok/s versus 69.2.",
+      "fix": "Use vision=gpu (elastic). It reloads per image but the second and later images take about 1.2 s."
+    },
+    {
+      "id": "pool_full_window",
+      "symptom": "System memory saturates and the machine pages",
+      "cause": "pool=262144 keeps roughly 5.9 GB of KV per conversation; with more than one retained session it does not fit in 32 GB.",
+      "fix": "pool=131072 with sess=1. Beyond 100000 input tokens the host RAM is the limit, not the pool."
+    },
+    {
+      "id": "first_turns_slow",
+      "symptom": "First 4-6 replies are noticeably slower than later ones",
+      "cause": "MoE experts are still being paged in and caches are cold.",
+      "fix": "Normal. Benchmark after 6 warm-up rounds (tests/quick_bench.py does this)."
+    }
+  ],
+
+  "known_limits": [
+    "Decode ceiling is about 75 tok/s on this hardware; the bottleneck is memory bandwidth moving a 32.8 GiB model, not compute. 80 tok/s is not reachable with this quant on DDR4-2667.",
+    "Chinese text is about 1.88 characters per token, not 1 character per token. 128K tokens is roughly 240000 characters.",
+    "A single prompt above 100000 tokens drives host RAM past 90% and the whole machine starts paging.",
+    "Input longer than pool is silently compressed: it is accepted and answered, but middle details are not preserved faithfully.",
+    "sess=1 means switching to a second conversation re-prefills it from scratch.",
+    "Audio/video input is not supported by this build; images only.",
+    "The engine is Windows x64 only. No Linux or macOS build of this release exists."
+  ],
+
+  "self_check_commands": {
+    "engine_integrity": "cd C:\\KVMem\\kvmem-v0.20.poly1 && python -c \"import hashlib,pathlib;[...]\" or use the bundled SHA256SUMS file with `certutil` per line",
+    "engine_version": "type C:\\KVMem\\kvmem-v0.20.poly1\\VERSION  ->  0.20.poly1",
+    "engine_provenance": "C:\\KVMem\\kvmem-v0.20.poly1\\BUILD-INFO.json records the upstream PolyStrata commit df2c3ff3 and the five patches applied on top",
+    "model_sizes": "dir C:\\AI\\Models\\Qwen4-35B-A3B  -> 23664328800, 11520258240, 902822144, 2006805984 bytes",
+    "python_runtime": "C:\\KVMem\\kvmem-v0.20.poly1\\runtime\\python\\python.exe -V  ->  Python 3.12.13"
+  },
+
+  "agent_instructions": [
+    "Work through `steps` in order. Do not skip step 6 (dry run); it catches path errors in one second instead of one minute.",
+    "Never download anything not listed in `downloads`. In particular do not fetch a different quant or a different engine version: the parameters in this file were measured against exactly these artifacts.",
+    "Verify size and SHA-256 for every download. If a hash mismatches, re-download rather than continuing.",
+    "If Hugging Face is unreachable, retry with the `mirror_url` of the same entry. Do not substitute a different repository.",
+    "After the server is up, run every entry in `validation`. Report which passed and which failed.",
+    "If a check fails, consult `pitfalls` by symptom before changing any parameter.",
+    "Do not modify pool=, max=, tb= or sess= to work around a failure unless the user's hardware differs from `hardware.verified_on`; on 12 GB these values are at a measured optimum.",
+    "The API key is generated locally. Never commit api.key; it is already listed in .gitignore."
+  ]
+}
