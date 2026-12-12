@@ -102,21 +102,44 @@ NVIDIA 20/30/40 上验证过。
 | `mmproj-BF16.gguf` | `mmproj-BF16.gguf` | 902,822,144 | `db3ccef727493272` |
 | `mtp-Qwen4-35B-A3B-Q8_0.gguf` | `MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf` | 2,006,805,984 | `09ee7bbed8eb6e81` |
 
-下载地址模板：
+下载地址模板（按速度排序）：
 
 ```
-https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/<HF 路径>
+1) ModelScope API 端点   17.8 MB/s   ← 快，22 GB 约 22 分钟
+   https://modelscope.cn/api/v1/models/unsloth/Qwen4-35B-A3B-GGUF/repo
+     ?Revision=master&FilePath=<URL 编码后的路径，如 UD-Q4_K_M%2Fxxx.gguf>
+
+2) hf-mirror.com         0.6 MB/s    ← 慢，22 GB 要 11 小时
+   https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/<路径>
+
+3) huggingface.co        常被阻断
 ```
 
-`huggingface.co` 不通时，把域名换成 `hf-mirror.com`，路径不变。
+⚠️ ModelScope 的 `resolve` 端点（和指向它的 aria2c）会卡在 17 MiB 不动，
+**必须走 `/api/v1/.../repo?FilePath=` 这种形式**，并自己分段并行（8 段够了，再多也不快）。
+`scripts/bootstrap.py` 默认走 2)，慢但稳；下载分片 1 时建议用手动方式走 1)。
 
 **四个文件都必须放在同一目录**，两个主分片必须并排，文件名不要改。
 
-> 🔴 **关于第一个分片的哈希漂移**
-> Unsloth 在 2026-12-07 前后多次替换了该分片的 block 40（Qwen 的 MTP 权重），
-> **字节数始终是 23664328800**。参考机器上的副本哈希为 `e726deb2…`，
-> 而当前上游 main 为 `d37d1909…`。两者都能正常加载运行，只差这一个 block。
-> 对这一个文件：**字节数是硬校验，哈希仅供参考**。
+> 🔴 **第一个分片必须用 2026-12-07 之后的版本**
+
+> 该分片含 **block 40 —— MTP 头**。Unsloth 在 2026-12-07 替换过它，两个版本**字节数完全相同**
+> （23,664,328,800），但性能差一档：
+>
+> | 指标 | 旧版 `e726deb2…` | **新版 `d37d1909…`** |
+> |---|---|---|
+> | MTP 接受率 | 85–87% | **99–100%** |
+> | 512 token decode | 70.8 tok/s | **86.7（最高 89.3）** |
+> | 4.1 万上下文 | 45.9–59.9 | **65.9** |
+>
+> **换新版 = +22% 速度。** 因为大小一样，**靠文件大小分辨不出来，必须校验 SHA-256**：
+>
+> ```bash
+> certutil -hashfile Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf SHA256
+> # 必须等于 d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433
+> ```
+>
+> 哈希不符就是旧版，删掉重下。别用"能跑就行"糊过去 —— 那是 22% 的速度。
 > 其余三个文件与上游完全一致。
 >
 > The first shard's block 40 was replaced upstream more than once without any
@@ -265,7 +288,7 @@ Header   : Authorization: Bearer <api.key 内容>
 |---|---|---|---|
 | 1 | 服务存活 | `curl -s -o NUL -w "%{http_code}" http://127.0.0.1:18200/health` | `200` |
 | 2 | 模型已注册 | `curl -s -H "Authorization: Bearer <KEY>" http://127.0.0.1:18200/v1/models` | 含 `Qwen4-35B-A3B` |
-| 3 | 文本出词 | `python tests/quick_bench.py` | 12GB 卡稳态中位数 > 65 tok/s（参考机器实测 69–86，波动较大）|
+| 3 | 文本出词 | `python tests/quick_bench.py` | 12GB 卡稳态中位数 > 80 tok/s（参考机器 86.7，最高 89.3）|
 | 4 | MTP 生效 | `python tests/bench_mtp.py` | 每步产出 > 1.3 token（1.0 = MTP 没加载）|
 | 5 | 看图 | `python tests/probe_vision.py` | 图+文通过；纯图报 400 且提示需配文字 |
 | 6 | 全量回归 | `python tests/full_check.py` | **13/13 通过** |

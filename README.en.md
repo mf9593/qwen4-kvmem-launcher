@@ -158,7 +158,7 @@ max + 8192 <= ctx
 
 | Metric | Result |
 |---|---|
-| Text decode, short request, steady state | **80–86 tok/s** (measured 69.0 / 79.9 / 86.3, noisy) |
+| Text decode, short request, steady state | **86.7 tok/s median, 89.3 peak** (8 runs, 82.5–89.3) |
 | Same, `elastic` build | 88.3 tok/s (88.8 / 81.6 / 88.3) |
 | Same, neither switch | 76.5 tok/s (79.2 / 76.5 / 63.4) |
 | **85,000-token context** | **50.9 → 58.6 → 60.9 tok/s** (consecutive runs 1/2/3) |
@@ -168,7 +168,7 @@ max + 8192 <= ctx
 | 42,000-token context | 45.9 → 52.1 → 59.9 tok/s |
 | Prefill, cold | 535–740 tok/s; a fresh 160K prompt takes **280–400 s** |
 | Prefill, incremental turn | **1–2 s** (cache hit, only the new few dozen tokens) |
-| MTP accept rate | 88–93%, 1.42–1.44 tokens per step |
+| MTP accept rate | **99–100%**, 1.50 tokens per step (old shard: 85–87% / 1.40) |
 | Expert cache hit rate | 93.5% at 85K, 53–73% at 107K |
 | Vision — first image / follow-up | **3.6 s / 0.73 s** |
 | VRAM | 10.4–10.9 GB of 12 GB static (KV grows on demand: 10.4 at 8K, 10.9 at 42K) |
@@ -195,6 +195,40 @@ show it working** — only the speed changes.
 | 170,037 | 452 tok/s | 377 s | **95% (dangerous)** |
 
 **Safe limit: a single prompt of 100,000 tokens or less (about 180,000 Chinese characters).**
+
+### Shard 1 must be the build from after 2026-12-07
+
+Shard 1 contains **block 40, which is the MTP head**. Unsloth replaced it on 2026-12-07. Both builds
+are **exactly 23,664,328,800 bytes**, yet they differ by a full performance tier:
+
+| Metric | old build (e726deb2...) | **current build (d37d1909...)** |
+|---|---|---|
+| MTP accept rate | 85–87% | **99–100%** |
+| 512-token decode | 70.8 tok/s | **86.7 (89.3 peak)** |
+| 41K context | 45.9–59.9 | **65.9** |
+| Tokens per step | 1.40 | **1.50** |
+
+**Re-downloading shard 1 buys +22%**, and long context gains the same.
+
+Because the size is identical, a size check cannot tell them apart. Verify the digest:
+
+```bash
+certutil -hashfile Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf SHA256
+# must equal d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433
+```
+
+### Pull large files through the ModelScope API endpoint
+
+`hf-mirror.com` gives about **600 KB/s** (11 hours for 22 GB). The ModelScope **API endpoint**
+reaches **17.8 MB/s** (22 minutes):
+
+```
+https://modelscope.cn/api/v1/models/unsloth/Qwen4-35B-A3B-GGUF/repo?Revision=master&FilePath=UD-Q4_K_M%2F...
+```
+
+Its `resolve` endpoint - and aria2c pointed at it - stalls at 17 MiB. Use the `/api/v1/.../repo?FilePath=`
+form. Measured: 8 parallel segments with independent Range requests sustain 17.8 MB/s; more connections
+do not help because that is the link ceiling.
 
 ### Choosing `ctx` and `pool`
 
@@ -283,7 +317,7 @@ All measured on the same machine:
 2. **Input longer than `pool` is silently compressed** — accepted and answered, but middle details are not preserved faithfully.
 3. **`sess=1` costs a re-prefill** when you switch to a second conversation.
 4. **Chinese is about 1.88 characters per token**, not one. 128K tokens ≈ 240,000 characters.
-5. **Speed decays with context depth, and that is a 12 GB limit.** 80–86 tok/s on short
+5. **Speed decays with context depth, and that is a 12 GB limit.** 86.7 tok/s on short
    requests, 51–61 at 85K tokens, 33–36 at 107K. The KV crowds the expert cache out of
    VRAM, so MoE experts stream over PCIe. `headroom hmib=1024` softens this but cannot
    remove it. Only clearing the context restores full speed.

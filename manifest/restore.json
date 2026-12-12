@@ -120,10 +120,11 @@
       "sha256": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
       "sha256_source": "Hugging Face LFS oid at main, 2026-12-12",
       "reference_machine_hash": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76",
-      "hash_drift_expected": true,
+      "hash_drift_expected": false,
+      "old_build_note": "The pre-2026-12-07 build hashed to e726deb2... and is 22% slower; see hash_drift_detail.",
       "save_as": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
-      "note": "This shard holds the per-layer n-gram embedding table (~14 GB). KVMem reads it with the rest of the model; do not split or rename.",
-      "hash_drift_detail": "Unsloth replaced block 40 (Qwen's MTP weights) of this shard several times on 2026-12-07 and again around 2026-12-09, without changing the file size (23664328800 bytes in every revision checked). The copy on the reference machine hashes to e726deb2..., while the current upstream main hashes to d37d1909.... Both load and run; they differ only in that block. Treat the SIZE as the hard check and the hash as advisory for this one file. The other three files match exactly."
+      "note": "This shard holds the per-layer n-gram embedding table (~14 GB) and block 40, which is the MTP head. KVMem reads it with the rest of the model; do not split or rename.",
+      "hash_drift_detail": "Unsloth replaced block 40 of this shard on 2026-12-07. Block 40 is the MTP head, so the two builds are not equivalent: the pre-2026-12-07 file (sha256 e726deb2...) runs fine, but its MTP draft acceptance is 85-87% and 512-token decode is 70.8 tok/s. The current file (sha256 d37d1909...) reaches 99-100% acceptance and 86.7 tok/s at 512 tokens, plus 65.9 tok/s at 41K context: +22% for a 22 GB download. Both builds are exactly 23664328800 bytes, so a size check cannot tell them apart - always verify SHA-256 and re-download on mismatch."
     },
     {
       "id": "model-main-2",
@@ -253,7 +254,9 @@
     "thinking_cap_tokens": 8192,
     "retained_sessions": 1,
     "measured": {
-      "decode_tok_per_s_short": "80-86, noisy (measured 69.0 / 79.9 / 86.3); elastic build 88.3; neither switch 76.5",
+      "decode_tok_per_s_short_old_shard": "70.8 median at 512 tokens with the pre-2026-12-07 shard 1, MTP 85-87%",
+      "decode_tok_per_s_short": "86.7 median, 89.3 peak at 512 tokens with the current shard 1, MTP 99-100%. Range 82.5-89.3 over 8 consecutive runs.",
+      "mtp_accept_rate_by_shard": "old shard 1: 85-87%; current shard 1: 99-100%. Tokens per step 1.40 -> 1.50.",
       "decode_tok_per_s_at_85k_context": "50.9 / 58.6 / 60.9 on consecutive runs 1/2/3; 32.7 on the elastic build",
       "decode_tok_per_s_at_107k_context": "33-36 in a real agent session",
       "decode_tok_per_s_at_160k_context": "41.9 / 45.4 / 48.8 across three full recomputes with pool=196608 and the KV kept complete; 37-39 when pool=131072 forces compression to 98K",
@@ -363,6 +366,12 @@
       "symptom": "System memory saturates and the machine pages",
       "cause": "pool=262144 keeps roughly 5.9 GB of KV per conversation; with more than one retained session it does not fit in 32 GB.",
       "fix": "pool=196608 with sess=1 (ctx=200704). Beyond 100000 input tokens the host RAM is the limit, not the pool."
+    },
+    {
+      "id": "old_shard_slow_mtp",
+      "symptom": "MTP accept rate sits at 85-87% and 512-token decode caps around 71 tok/s",
+      "cause": "Shard 1 downloaded before 2026-12-07 carries the previous block 40, which is the MTP head. The model runs, but its drafts are accepted far less often, so speculative decoding compounds less.",
+      "fix": "Check that shard 1 hashes to d37d1909... and re-download if not. Measured: 70.8 -> 86.7 tok/s median and 85-87% -> 99-100% acceptance, i.e. +22% for 22 GB. File size is identical in both builds, so compare SHA-256, never size."
     },
     {
       "id": "pool_raise_is_faster",
