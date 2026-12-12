@@ -219,7 +219,7 @@
       "ctx=NNNN": "override the context window, e.g. ctx=65536 (4x faster prefill than 256K)",
       "max=NNNN": "max output tokens; thinking tokens are spent from this same budget",
       "tb=NNNN": "hard cap on thinking tokens, 0 = derive from max (3/4 of max)",
-      "effort=X": "none | minimal | low | medium | high | xhigh | max; wins over think=",
+      "effort=X": "none | minimal | low | medium | high | xhigh | max; wins over think=. Measured on a trivial prompt all seven gears answer identically, but none/minimal cost 13-15 tokens in 1-2 s while max costs 158 tokens in 4.2 s. Use none or minimal for tool calls, low or medium for code, high for hard analysis.",
       "think=X": "default | off | on (only reaches two of the seven gears)",
       "name=X": "model id announced by /v1/models, letters/digits/._- only",
       "vision=X": "gpu (elastic, default) | keep (resident) | cpu | none",
@@ -259,6 +259,8 @@
       "decode_tok_per_s_at_42k_context": "45.9 / 52.1 / 59.9 on consecutive runs 1/2/3",
       "prefill_tok_per_s": "640-740; 651 to 737 at 42K context across consecutive runs",
       "mtp_accept_rate": "88-93%, 1.42-1.44 tokens per step",
+      "reasoning_effort_trivial": "max 256, same question: none 13 tok 2.5 s, minimal 15 tok 1.1 s, low 62 tok 2.9 s, medium 125 tok 4.1 s, high 81 tok 2.4 s, xhigh 87 tok 2.4 s, max 158 tok 4.2 s; answers identical across all seven",
+      "reasoning_cost_hard": "LRU task at max 4096: none writes 9129 answer chars and finishes; high spends 11394 chars on reasoning and is truncated at 2018 answer chars",
       "expert_cache_hit": "93.5% at 85K context, 53-73% at 107K",
       "vram_used_gb": "10.4-10.9 of 12 static; headroom borrows up to 1 GB during decode and returns it afterwards, so a snapshot will not show it",
       "vision_first_image_s": 8.9,
@@ -328,6 +330,12 @@
       "symptom": "400 KVMem query needs text beside the image",
       "cause": "The image part has no non-empty text sibling. An empty string counts as absent.",
       "fix": "Always send a non-empty text part in the same message as the image."
+    },
+    {
+      "id": "thinking_truncates_answer",
+      "symptom": "The reply contains reasoning but the answer is empty or cut off",
+      "cause": "Reasoning tokens are spent from the same max_tokens budget. At max=4096 with effort=high, 11394 characters went to reasoning and only 2018 to the answer, finishing with reason=length.",
+      "fix": "Raise max_tokens, or set tb= below it. max=32768 with tb=8192 is the combination measured here and leaves 24576 for the answer. For most prompts effort=none or minimal is faster and equally correct."
     },
     {
       "id": "empty_answer",

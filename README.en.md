@@ -194,6 +194,41 @@ show it working** — only the speed changes.
 
 **Safe limit: a single prompt of 100,000 tokens or less (about 180,000 Chinese characters).**
 
+### Reasoning effort `effort=` measured
+
+Same chicken-and-rabbit puzzle, `max_tokens=256`. All seven gears answer **identically**
+(23 chickens, 12 rabbits); the cost differs by 20x:
+
+| effort | output tokens | wall time | reasoning chars | use for |
+|---|---|---|---|---|
+| `none` | 13 | 2.5 s | 0 | tool calls, simple Q&A |
+| **`minimal`** | 15 | **1.1 s** | 0 | ✅ **best value, recommended default** |
+| `low` | 62 | 2.9 s | 85 | code, multi-step reasoning |
+| `medium` | 125 | 4.1 s | 201 | medium difficulty |
+| `high` | 81 | 2.4 s | 126 | complex analysis |
+| `xhigh` | 87 | 2.4 s | 146 | rarely needed |
+| `max` | 158 | 4.2 s | 277 | reasons even on trivial prompts, not recommended |
+
+**On easy prompts, reasoning is pure waste** — the answer is byte-identical across all gears.
+
+**On hard prompts, reasoning eats the answer budget.** Same LRU-cache task, `max_tokens=4096`:
+
+| effort | output | reasoning chars | answer chars | finish |
+|---|---|---|---|---|
+| `none` | 3056 | 0 | **9129** | stop (complete) |
+| `low` | 4096 | 6747 | 5587 | **length (truncated)** |
+| `high` | 4096 | 11394 | **2018** | **length (truncated)** |
+
+Reasoning spends `max_tokens` first, so the answer gets cut — that is exactly the
+"empty reply, only reasoning" symptom clients report.
+
+This repository's `max=32768` plus `tb=8192` is safe: reasoning can use at most 8192,
+leaving 24576 for the answer.
+
+Reasoning **does not slow down token generation** (it is all decode); it only doubles the
+token count. Long output measures 25–35 tok/s against 72 for short requests, but that is
+the KV growing so each step reads more history, not the reasoning itself.
+
 ---
 
 ## Backfired optimizations (do not retry)

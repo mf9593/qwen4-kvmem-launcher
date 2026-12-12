@@ -292,7 +292,9 @@ tb=8192        思维链硬上限，不设则按 max 的 3/4 自动算
 pool=131072    KV 额度（输入 + 输出共用），须 ≥ max+8192 且 ≤ ctx
 sess=1         历史缓存份数，1 最省内存
 ctx=65536      覆盖窗口（64K 比 256K 预填快 4 倍）
-effort=low     推理档位 none/minimal/low/medium/high/xhigh/max
+effort=minimal 推理档位 none/minimal/low/medium/high/xhigh/max
+               简单题七档答案一字不差，minimal 最快（13 token / 1.1 秒）；
+               求快用 none 或 minimal，难题才值得上 low / high
 vision=gpu     视觉塔按需加载（keep 实测慢 40%，别用）
 
 # 开关词（不是 key=value，位置随意）
