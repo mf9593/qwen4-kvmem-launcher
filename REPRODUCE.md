@@ -62,7 +62,7 @@ the display loses 1–2 GB to the compositor.
 | 显存 | 量化 | 预期 |
 |---|---|---|
 | 8 GB | `UD-IQ3_XXS`（非本仓库实测） | 很紧，`vision=cpu`，`max=8192` |
-| **12 GB** | **`UD-Q4_K_M`（本仓库实测）** | 占 10.3 / 12 GB，72–74 tok/s |
+| **12 GB** | **`UD-Q4_K_M`（本仓库实测）** | 占 10.9 / 12 GB，短请求 88.3 tok/s，42K 上下文 46–60 |
 | 16 GB | `UD-Q4_K_M` | 宽裕，`pool` 可到 196608 |
 | 24 GB | `UD-Q5_K_M` / `UD-Q6_K` | `pool=262144`、`max=65536` 可行 |
 
@@ -179,7 +179,7 @@ https://github.com/mf9593/qwen4-kvmem-launcher
 3. 运行 python scripts/bootstrap.py --dry 看计划，确认无误后去掉 --dry 执行。
    它会下载 36.17 GB 并逐个校验。Hugging Face 不通时加 --mirror。
 4. 首次启动前先预演：
-   python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1 dry
+   python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1 dry
    必须打印出"上下文=262144 生成预算=131072"且不报路径错误。
 5. 正式启动（去掉 dry），等约 60 秒出现 ready: 行。窗口不能关。
 6. 逐项跑 manifest 里 validation 的 7 项检查：
@@ -223,10 +223,10 @@ C:\AI\
 
 ```bash
 # 1) 预演：只解析参数，不启动（1 秒出结果，先在这里排错）
-python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1 dry
+python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1 dry
 
 # 2) 正式启动
-python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1
+python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1
 ```
 
 预期输出关键行：
@@ -265,7 +265,7 @@ Header   : Authorization: Bearer <api.key 内容>
 |---|---|---|---|
 | 1 | 服务存活 | `curl -s -o NUL -w "%{http_code}" http://127.0.0.1:18200/health` | `200` |
 | 2 | 模型已注册 | `curl -s -H "Authorization: Bearer <KEY>" http://127.0.0.1:18200/v1/models` | 含 `Qwen4-35B-A3B` |
-| 3 | 文本出词 | `python tests/quick_bench.py` | 12GB 卡稳态中位数 > 65 tok/s |
+| 3 | 文本出词 | `python tests/quick_bench.py` | 12GB 卡稳态中位数 > 80 tok/s（参考机器 88.3）|
 | 4 | MTP 生效 | `python tests/bench_mtp.py` | 每步产出 > 1.3 token（1.0 = MTP 没加载）|
 | 5 | 看图 | `python tests/probe_vision.py` | 图+文通过；纯图报 400 且提示需配文字 |
 | 6 | 全量回归 | `python tests/full_check.py` | **13/13 通过** |
@@ -289,14 +289,21 @@ python kvmem_start.py long 2 q8_0
 # 常用命名参数
 max=32768      单次输出上限（含思维链）
 tb=8192        思维链硬上限，不设则按 max 的 3/4 自动算
-pool=131072    KV 共享池（输入 + 输出共用），须 ≥ max+8192 且 ≤ ctx
+pool=131072    KV 额度（输入 + 输出共用），须 ≥ max+8192 且 ≤ ctx
 sess=1         历史缓存份数，1 最省内存
 ctx=65536      覆盖窗口（64K 比 256K 预填快 4 倍）
 effort=low     推理档位 none/minimal/low/medium/high/xhigh/max
 vision=gpu     视觉塔按需加载（keep 实测慢 40%，别用）
+
+# 开关词（不是 key=value，位置随意）
+elastic        空闲显存借给 MoE 专家缓存 —— 务必加，长上下文快 89%
+headroom       在 elastic 之上再借有界显存（上限仅 128 MiB），可选
 ```
 
-**12 GB 卡上这四个值已是实测最优**：`max=32768 tb=8192 pool=131072 sess=1`。
+**12 GB 卡上这组值已是实测最优**：`elastic max=32768 tb=8192 pool=131072 sess=1`。
+
+> `pool` 是 KV 额度上限，不是预分配。实测 8K 上下文占 10.4 GB、42K 占 10.9 GB，
+> 说明 KV 按需增长、上限从未用满 —— 把它调小**不会**提速，只会提前触发压缩。
 
 ---
 

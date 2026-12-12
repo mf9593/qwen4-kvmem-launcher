@@ -72,10 +72,10 @@ only on a multi-GPU box.
 
 ```bash
 # everyday: LAN listening + API key
-python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1
+python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1
 
 # dry run: resolve and print the configuration, start nothing (use this first)
-python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1 dry
+python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1 dry
 
 # re-apply the upstream patch only
 python kvmem_start.py fix
@@ -105,6 +105,16 @@ Clients send `Authorization: Bearer <key>` or `x-api-key: <key>`.
 | 1 | mode | `speed` / `quality` / `long` / `lan` | `long` | speed = 16K window; quality = 32K + 10K sink; long = 256K local; lan = 256K + listen + key |
 | 2 | mtp_drafts | `0`–`3` | `2` | speculative drafts. **2 measured best** |
 | 3 | kv_type | `q8_0` / `f16` / `int8` / `fp8` | `q8_0` | KV quantization; `q8_0` is the cheapest |
+
+### Switch words (not `key=value`, order free)
+
+| Word | Effect | Advice |
+|---|---|---|
+| **`elastic`** | lend idle prompt VRAM to the MoE expert cache | ✅ **add it by default** — 15% on short requests, 89% at 42K context |
+| `headroom` | on top of `elastic`, also borrow bounded steady-decode VRAM (extra ceiling only 128 MiB) | optional; measured gain is small |
+| `lan` | listen on `0.0.0.0` and enforce the API key | when another device must reach it |
+| `dry` | resolve and print the configuration, start nothing | run this after every parameter change |
+| `fix` | re-apply the one upstream patch, start nothing | when a client cannot list models |
 
 ### Named
 
@@ -143,16 +153,24 @@ max + 8192 <= ctx
 
 ## Measured on RTX 3060 12 GB / 32 GB DDR4-2667
 
-### Recommended: `lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1`
+### Recommended: `lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1`
 
 | Metric | Result |
 |---|---|
-| Text decode | **72–74 tok/s** (observed 68–77.5) |
-| Prefill | 640–690 tok/s |
+| Text decode, short request, steady state | **88.3 tok/s** (88.8 / 81.6 / 88.3) |
+| Same, **without** `elastic` | 76.5 tok/s (79.2 / 76.5 / 63.4) |
+| Decode at 42,000-token context | **45.9 → 52.1 → 59.9** (runs 1/2/3, still climbing) |
+| Prefill at 42,000-token context | 651 → 707 → 737 tok/s |
+| Prefill, short context | 640–740 tok/s |
 | MTP accept rate | 88–93%, 1.42–1.44 tokens per step |
+| Expert cache hit rate | **93.5%** (82.8% without `elastic`) |
 | Vision — first image / follow-up | **8.9 s / 1.2 s** |
-| VRAM | ~10.3 GB of 12 GB |
+| VRAM | **10.9 GB of 12 GB** (10.4 GB at 8K context; the KV grows on demand) |
 | Long prompt, 57,837 tokens | prefill 688 tok/s, 84 s, 52% RAM |
+
+`elastic` is a free win: it lends idle prompt VRAM to the MoE expert cache. It
+costs 514 MiB of VRAM, buys 15% on short requests and **89% at 42,000 tokens of
+context**. Without it, long-context decode falls back to 24 tok/s.
 
 ### Long input behaviour (shared pool 131072)
 
@@ -176,6 +194,7 @@ All measured on the same machine:
 | `vision=keep` | resident vision | **40.0 tok/s** vs 69.2 | ❌ text −40% |
 | `max=65536` | longer output | 58.2–69.2 (**−8%**) | 🟡 real cost, only if you need 64K out |
 | `pool=262144` | full-window memory | RAM exhausted | ❌ ~5.9 GB KV per conversation |
+| `pool` 131072→98304 | free VRAM, go faster | **no change** | 🟡 KV grows on demand; the cap was never reached |
 | shrinking `--vision-elastic-mib` | squeeze VRAM | +252 MiB | 🟡 under 3% gain |
 
 ---
@@ -186,7 +205,7 @@ All measured on the same machine:
 2. **Input longer than `pool` is silently compressed** — accepted and answered, but middle details are not preserved faithfully.
 3. **`sess=1` costs a re-prefill** when you switch to a second conversation.
 4. **Chinese is about 1.88 characters per token**, not one. 128K tokens ≈ 240,000 characters.
-5. **The ceiling is about 75 tok/s.** The bottleneck is memory bandwidth moving a 34 GB model, not compute. 80 tok/s is not reachable on DDR4-2667 with this quant.
+5. **The ceiling is about 88 tok/s with `elastic`.** The bottleneck is memory bandwidth moving a 32.8 GB model, not compute. At long context it drops to 46–60 tok/s; that is the KV crowding the expert cache out of VRAM, not a fault.
 
 ---
 

@@ -70,10 +70,10 @@ set KVMEM_MMPROJ=D:\Models\Qwen4-35B-A3B\mmproj-BF16.gguf
 
 ```bash
 # 日常（局域网 + 密钥）
-python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1
+python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1
 
 # 只看配置、不启动（强烈建议先用这个预演）
-python kvmem_start.py lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1 dry
+python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1 dry
 
 # 只跑自检
 python kvmem_start.py fix
@@ -100,6 +100,16 @@ python kvmem_start.py fix
 | 1 | 模式 | `speed` / `quality` / `long` / `lan` | `long` | speed=16K 窗口；quality=32K+10K sink；long=256K 本机；lan=256K+对外监听+密钥 |
 | 2 | mtp_drafts | `0`–`3` | `2` | MTP 投机草稿数。**实测 2 最优** |
 | 3 | kv_type | `q8_0` / `f16` / `int8` / `fp8` | `q8_0` | KV 量化，q8_0 最省显存 |
+
+### 开关词（不是 `key=value`，位置随意）
+
+| 词 | 作用 | 建议 |
+|---|---|---|
+| **`elastic`** | 把空闲的 prompt 显存借给 MoE 专家缓存 | ✅ **默认加上**，短请求 +15%，长上下文 +89% |
+| `headroom` | 在 `elastic` 之上再借「有界」稳态 decode 显存（额外上限仅 128 MiB）| 可选，实测收益小 |
+| `lan` | 对外监听 `0.0.0.0` 并强制密钥校验 | 需要局域网访问时加 |
+| `dry` | 只解析参数、打印配置，不启动服务 | 每次改参数后先跑这个 |
+| `fix` | 只补 `server.py` 那行补丁，不启动 | 客户端报「获取模型列表失败」时用 |
 
 ### 命名参数
 
@@ -138,16 +148,23 @@ max + 8192 必须 ≤ ctx
 
 ## 实测数据（RTX 3060 12GB / 32GB DDR4-2667）
 
-### 推荐配置 `lan 2 q8_0 max=32768 tb=8192 pool=131072 sess=1`
+### 推荐配置 `lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1`
 
 | 项目 | 结果 |
 |---|---|
-| 文本 decode | **72–74 tok/s**（区间 68–77.5）|
-| prefill | 640–690 tok/s |
+| 文本 decode（短请求稳态）| **88.3 tok/s**（88.8 / 81.6 / 88.3）|
+| 同上，**不加** `elastic` | 76.5 tok/s（79.2 / 76.5 / 63.4）|
+| 4.2 万 token 上下文 decode | **45.9 → 52.1 → 59.9**（连续第 1/2/3 次，仍在爬升）|
+| 4.2 万 token 上下文 prefill | 651 → 707 → 737 tok/s |
+| prefill（短上下文）| 640–740 tok/s |
 | MTP 接受率 | 88–93%，每步产出 1.42–1.44 token |
+| expert cache 命中率 | **93.5%**（不加 `elastic` 时 82.8%）|
 | 看图（首张 / 连续）| **8.9 秒 / 1.2 秒** |
-| 显存占用 | 约 10.3 GB / 12 GB |
+| 显存占用 | **10.9 GB / 12 GB**（8K 上下文时 10.4 GB，KV 按需增长）|
 | 长输入 57837 token | prefill 688 tok/s，耗时 84 秒，内存峰值 52% |
+
+`elastic` 是**纯赚的一行参数**：把空闲的 prompt 显存借给 MoE 专家缓存，显存只多占 514 MiB，
+短请求速度 +15%，4.2 万 token 上下文速度 +89%。不加它，长上下文会掉回 24 tok/s。
 
 ### 长输入表现（共享池 131072）
 
@@ -171,6 +188,7 @@ max + 8192 必须 ≤ ctx
 | `vision=keep` | 看图常驻 | **40.0 tok/s**（vs 69.2）| ❌ 文本 -40% |
 | `max=65536` | 长输出 | 58.2–69.2（**-8%**）| 🟡 确有代价 |
 | `pool=262144` | 全窗口记忆 | 内存必爆 | ❌ 单份 KV 约 5.9 GB |
+| `pool` 131072→98304 | 腾显存提速 | **速度无变化** | 🟡 KV 按需增长，上限本就没用完 |
 | `--vision-elastic-mib` 调小 | 挤显存 | +252 MiB | 🟡 收益 <3% |
 
 ---
@@ -181,7 +199,8 @@ max + 8192 必须 ≤ ctx
 2. **超过 `pool` 的输入会被压缩** —— 能读进去不报错，但中间细节不保真
 3. **`sess=1` 的代价** —— 多对话切换时第二份要重新 prefill
 4. **中文约 1.88 字/token** —— 128K token ≈ 24 万汉字，别按 1 字 1 token 算
-5. **速度天花板约 75 tok/s** —— 瓶颈是内存带宽搬运 34GB 模型，非算力
+5. **速度天花板约 88 tok/s（加 `elastic`）** —— 瓶颈是内存带宽搬运 32.8GB 模型，非算力。
+   长上下文会降到 46–60 tok/s，这是 KV 挤占专家缓存的必然结果，不是故障
 
 ---
 
