@@ -237,7 +237,7 @@
     },
     "validation_rules_enforced_by_launcher": [
       "pool >= max + 8192",
-      "pool <= ctx",
+      "pool + 1024 <= ctx  (server.py keeps 1024 tokens of reserve)",
       "max + 8192 <= ctx",
       "name= restricted to [A-Za-z0-9._-]",
       "sess= restricted to 1..16",

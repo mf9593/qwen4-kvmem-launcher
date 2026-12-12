@@ -379,10 +379,20 @@ if _pool_arg:
               % (_pool_v, _budget_need, _max_tokens), flush=True)
         print("请把 pool 提到 %d 以上，或把 max 降下来。" % _budget_need, flush=True)
         sys.exit(2)
-    if _pool_v > _ctx_now:
-        print("参数冲突: pool=%d 超过上下文窗口 %d。" % (_pool_v, _ctx_now), flush=True)
-        print("请把 pool 降到 %d 以内，或加 ctx=%d 放大窗口。"
-              % (_ctx_now, _pool_v), flush=True)
+    # server.py rejects "Context must be >= Budget + Reserve" and keeps 1024
+    # tokens for itself, so pool == ctx is not enough: ctx must exceed pool by at
+    # least the reserve. Checking only pool <= ctx let a bad pair reach the
+    # worker, which failed after the launcher banner had already printed.
+    if _pool_v + 1024 > _ctx_now:
+        if _pool_v > _ctx_now:
+            print("参数冲突: pool=%d 超过上下文窗口 %d。" % (_pool_v, _ctx_now), flush=True)
+            print("请把 pool 降到 %d 以内，或加 ctx=%d 放大窗口。"
+                  % (_ctx_now, _pool_v), flush=True)
+        else:
+            print("参数冲突: pool=%d 加上 reserve 1024 后超过上下文 %d（差 %d）。"
+                  % (_pool_v, _ctx_now, _pool_v + 1024 - _ctx_now), flush=True)
+            print("server.py 要求 Context >= Budget + 1024，请把 ctx 提到 %d 以上。"
+                  % (_pool_v + 1024), flush=True)
         sys.exit(2)
     preset[preset.index("--budget") + 1] = str(_pool_v)
     print("共享池: KV 预算设为 %d tokens（输入 + 输出共用，占窗口 %.0f%%）"

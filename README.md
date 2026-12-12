@@ -141,7 +141,7 @@ python kvmem_start.py fix
 ```
 最小生成预算 = max + 8192
 pool 必须 ≥ 最小生成预算
-pool 必须 ≤ ctx
+pool + 1024 必须 ≤ ctx   # server.py 自己留 1024 token 的 reserve
 max + 8192 必须 ≤ ctx
 ```
 

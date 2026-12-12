@@ -146,7 +146,7 @@ Clients send `Authorization: Bearer <key>` or `x-api-key: <key>`.
 ```
 minimum generation budget = max + 8192
 pool >= minimum generation budget
-pool <= ctx
+pool + 1024 <= ctx      # server.py keeps 1024 tokens of reserve
 max + 8192 <= ctx
 ```
 
