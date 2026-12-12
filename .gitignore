@@ -1,0 +1,19 @@
+# secrets - never commit
+api.key
+*.key
+.env
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local artefacts
+*.log
+*.bak
