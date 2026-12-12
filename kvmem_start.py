@@ -197,6 +197,16 @@ _argv = [a for a in _raw_args
 # "lan" is a listener flag, independent of the context preset:
 #   lan 2 q8_0            -> 256K + LAN (legacy)
 #   speed 2 q8_0 lan      -> 16K  + LAN
+
+# hmib=NNN raises the ceiling on how much extra VRAM headroom may borrow. The
+# worker default is 128 MiB and the valid range is 0..1024; without this the
+# headroom switch can never take more than 128, which is not enough to matter
+# when a long conversation has already eaten the expert cache.
+_hmib_arg = ""
+for _a in _argv:
+    if _a.startswith("hmib="):
+        _hmib_arg = _a.split("=", 1)[1].strip()
+
 _lan = "lan" in _argv
 _argv = [a for a in _argv if a != "lan"]
 
@@ -290,6 +300,15 @@ for _a in _argv:
     if _a.startswith("sess="):
         _sess_arg = _a.split("=", 1)[1].strip()
 
+if _hmib_arg:
+    if not _hmib_arg.isdigit() or not 0 <= int(_hmib_arg) <= 1024:
+        print("参数错误: hmib=%s 需要 0..1024 的整数（MiB，worker 允许的上限）。"
+              % _hmib_arg, flush=True)
+        sys.exit(2)
+    if _elastic_flag != "--elastic-experts-headroom":
+        _elastic_flag = "--elastic-experts-headroom"
+        print("提示: hmib= 只对 headroom 生效，已自动启用 headroom。", flush=True)
+
 mode = next((a for a in _argv if a in _MODE_WORDS), "long")
 _rest = [a for a in _argv
          if a not in _MODE_WORDS
@@ -302,7 +321,7 @@ _rest = [a for a in _argv
          and not a.startswith("tb=")
          and not a.startswith("pool=")
          and not a.startswith("sess=")
-         and not a.startswith("effort=")]
+         and not a.startswith("hmib=")]
 
 drafts = _rest[0] if len(_rest) > 0 else "2"
 kv = _rest[1] if len(_rest) > 1 else "q8_0"
@@ -412,6 +431,8 @@ if _vision_mode in ("gpu", "keep", "cpu") and os.path.isfile(VISION_WORKER) and 
 if _elastic_flag:
     # argparse.REMAINDER: everything after "--" is forwarded to the worker as-is
     args += ["--", _elastic_flag]
+    if _hmib_arg:
+        args += ["--elastic-headroom-mib", _hmib_arg]
 env = os.environ.copy()
 env["PYTHONPATH"] = os.path.join(ROOT, "tools", "polystrata")
 if _lan:
@@ -469,6 +490,9 @@ for line in _BANNER:
 print("启动参数: 模式=%s  MTP=%s  KV=%s  上下文=%s  生成预算=%s  监听=%s  端口=18200" %
       (mode, drafts, kv, ctx,
        preset[preset.index("--budget") + 1], listen), flush=True)
+if _hmib_arg:
+    print("专家缓存弹性: headroom 借用上限 %s MiB（worker 默认 128），已转发给 worker"
+          % _hmib_arg, flush=True)
 if _lan:
     print("已启用密钥校验：客户端需带 Authorization: Bearer 或 x-api-key 头。", flush=True)
 if dry_only:

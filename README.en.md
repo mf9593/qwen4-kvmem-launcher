@@ -72,10 +72,10 @@ only on a multi-GPU box.
 
 ```bash
 # everyday: LAN listening + API key
-python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1
 
 # dry run: resolve and print the configuration, start nothing (use this first)
-python kvmem_start.py lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1 dry
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1 dry
 
 # re-apply the upstream patch only
 python kvmem_start.py fix
@@ -110,8 +110,8 @@ Clients send `Authorization: Bearer <key>` or `x-api-key: <key>`.
 
 | Word | Effect | Advice |
 |---|---|---|
-| **`elastic`** | lend idle prompt VRAM to the MoE expert cache | ✅ **add it by default** — 15% on short requests, 89% at 42K context |
-| `headroom` | on top of `elastic`, also borrow bounded steady-decode VRAM (extra ceiling only 128 MiB) | optional; measured gain is small |
+| **`headroom`** | on top of `elastic`, also lend steady-decode idle VRAM to the expert cache | ✅ **add it by default**, with `hmib=1024` |
+| `elastic` | lend idle prompt VRAM to the expert cache (`headroom` already implies it) | fine alone, but no long-context gain |
 | `lan` | listen on `0.0.0.0` and enforce the API key | when another device must reach it |
 | `dry` | resolve and print the configuration, start nothing | run this after every parameter change |
 | `fix` | re-apply the one upstream patch, start nothing | when a client cannot list models |
@@ -130,6 +130,7 @@ Clients send `Authorization: Bearer <key>` or `x-api-key: <key>`.
 | `vidle=NN` | seconds | idle-unload for `vision=gpu` (default 120) |
 | `pool=NNNN` | integer | **shared KV pool** for prompt + generation |
 | `sess=NN` | 1–16 | retained conversation histories; worker default 4, `1` is lightest |
+| `hmib=NNN` | 0–1024 | `headroom` borrowing ceiling in MiB (worker default 128). **Set 1024 for speed** |
 
 ### `vision=` in four modes
 
@@ -153,24 +154,35 @@ max + 8192 <= ctx
 
 ## Measured on RTX 3060 12 GB / 32 GB DDR4-2667
 
-### Recommended: `lan 2 q8_0 elastic max=32768 tb=8192 pool=131072 sess=1`
+### Recommended: `lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=131072 sess=1`
 
 | Metric | Result |
 |---|---|
-| Text decode, short request, steady state | **88.3 tok/s** (88.8 / 81.6 / 88.3) |
-| Same, **without** `elastic` | 76.5 tok/s (79.2 / 76.5 / 63.4) |
-| Decode at 42,000-token context | **45.9 → 52.1 → 59.9** (runs 1/2/3, still climbing) |
-| Prefill at 42,000-token context | 651 → 707 → 737 tok/s |
-| Prefill, short context | 640–740 tok/s |
+| Text decode, short request, steady state | **80–86 tok/s** (measured 69.0 / 79.9 / 86.3, noisy) |
+| Same, `elastic` build | 88.3 tok/s (88.8 / 81.6 / 88.3) |
+| Same, neither switch | 76.5 tok/s (79.2 / 76.5 / 63.4) |
+| **85,000-token context** | **50.9 → 58.6 → 60.9 tok/s** (consecutive runs 1/2/3) |
+| 85,000-token, `elastic` build | 32.7 tok/s |
+| **107,000-token context** | **33–36 tok/s** (real agent session) |
+| 42,000-token context | 45.9 → 52.1 → 59.9 tok/s |
+| Prefill | 535–740 tok/s (slower as context grows; about 400 at 98K) |
 | MTP accept rate | 88–93%, 1.42–1.44 tokens per step |
-| Expert cache hit rate | **93.5%** (82.8% without `elastic`) |
-| Vision — first image / follow-up | **8.9 s / 1.2 s** |
-| VRAM | **10.9 GB of 12 GB** (10.4 GB at 8K context; the KV grows on demand) |
+| Expert cache hit rate | 93.5% at 85K, 53–73% at 107K |
+| Vision — first image / follow-up | **3.6 s / 0.73 s** |
+| VRAM | 10.4–10.9 GB of 12 GB static (KV grows on demand: 10.4 at 8K, 10.9 at 42K) |
 | Long prompt, 57,837 tokens | prefill 688 tok/s, 84 s, 52% RAM |
 
-`elastic` is a free win: it lends idle prompt VRAM to the MoE expert cache. It
-costs 514 MiB of VRAM, buys 15% on short requests and **89% at 42,000 tokens of
-context**. Without it, long-context decode falls back to 24 tok/s.
+**`headroom hmib=1024` is the fix for long context.** It lends decode-time idle
+VRAM to the MoE expert cache, up to 1 GB (the worker default ceiling is only
+128 MiB). Measured:
+
+- 85,000-token context: 32.7 → **50.9–60.9 tok/s** (+56% to +86%)
+- 107,000-token context: 33–36 tok/s, while `elastic` managed only 32.7 at 85K
+- Short requests: unchanged (the spread is ±20, no measurable difference)
+- Vision: unaffected, 3.6 s first image / 0.73 s follow-up
+
+The borrowed VRAM is returned when decode finishes, so **a VRAM snapshot will not
+show it working** — only the speed changes.
 
 ### Long input behaviour (shared pool 131072)
 
@@ -205,7 +217,10 @@ All measured on the same machine:
 2. **Input longer than `pool` is silently compressed** — accepted and answered, but middle details are not preserved faithfully.
 3. **`sess=1` costs a re-prefill** when you switch to a second conversation.
 4. **Chinese is about 1.88 characters per token**, not one. 128K tokens ≈ 240,000 characters.
-5. **The ceiling is about 88 tok/s with `elastic`.** The bottleneck is memory bandwidth moving a 32.8 GB model, not compute. At long context it drops to 46–60 tok/s; that is the KV crowding the expert cache out of VRAM, not a fault.
+5. **Speed decays with context depth, and that is a 12 GB limit.** 80–86 tok/s on short
+   requests, 51–61 at 85K tokens, 33–36 at 107K. The KV crowds the expert cache out of
+   VRAM, so MoE experts stream over PCIe. `headroom hmib=1024` softens this but cannot
+   remove it. Only clearing the context restores full speed.
 
 ---
 
