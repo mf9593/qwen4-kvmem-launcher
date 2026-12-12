@@ -29,7 +29,7 @@ KVMem 官方启动器参数很多，且默认值在 12GB 卡上不一定合适�
 | 手动 | 按 `REPRODUCE.md` §2 逐个下载并校验 | 想自己控制下载器 |
 | 交给 AI | 把 `REPRODUCE.md` §3 的指令块 + 仓库链接发给 AI | 完全不熟悉命令行的情况 |
 
-`bootstrap.py` 只用标准库，支持断点续传（22GB 分片中断后不重下），下载完成严格校验 SHA-256。
+`bootstrap.py` 只用标准库，支持断点续传（模型分片走 HF 的 LFS CDN，中断后重跑只补剩余部分，不重下 20GB），下载完成严格校验 SHA-256。
 
 ```bash
 python scripts/bootstrap.py --dry      # 先看计划，不写任何文件

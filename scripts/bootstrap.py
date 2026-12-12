@@ -124,6 +124,16 @@ def download(url, dest, size, digest, resume=True):
             else:
                 raise
 
+        # A server is free to ignore Range and answer 200 with the whole file.
+        # Appending that to an existing .part would silently produce a file of
+        # the wrong length, so fall back to rewriting from zero instead.
+        if offset and getattr(resp, "status", 200) != 206:
+            print("    [warn] 服务器未按 Range 应答（%s），本次从头下载"
+                  % getattr(resp, "status", "?"), flush=True)
+            resp.close()
+            offset = 0
+            resp = _open(url, 0)
+
         mode = "ab" if offset else "wb"
         done = offset
         t0 = last = time.time()
