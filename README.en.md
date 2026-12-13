@@ -345,10 +345,15 @@ All measured on the same machine:
 2. **Input longer than `pool` is silently compressed** — accepted and answered, but middle details are not preserved faithfully.
 3. **`sess=1` costs a re-prefill** when you switch to a second conversation.
 4. **Chinese is about 1.88 characters per token**, not one. 128K tokens ≈ 240,000 characters.
-5. **Speed decays with context depth, and that is a 12 GB limit.** 86.7 tok/s on short
-   requests, 51–61 at 85K tokens, 33–36 at 107K. The KV crowds the expert cache out of
-   VRAM, so MoE experts stream over PCIe. `headroom hmib=1024` softens this but cannot
+5. **Speed decays with context depth, and that is a 12 GB limit.** 99.6 tok/s on short
+   requests, 72.1 at 41K, 45.9 at 160K. The KV crowds the expert cache out of VRAM, so
+   MoE experts stream over PCIe. `defer=4` and `headroom hmib=1024` soften this but cannot
    remove it. Only clearing the context restores full speed.
+6. **BasinKV cannot be used to go faster at long context.** Upstream BasinKV has matured
+   (multi-sequence #585/#569, QSA and Q8_0 hot slab #653), but this wrapper reserves the
+   switch, and upstream issues **#507 / #573** report NVIDIA Xid 13 illegal memory access
+   during long prefill (15K–47K tokens) that poisons the CUDA context; both are still open.
+   **160K topping out at 45.9 tok/s is this limit, not a mistuned parameter.**
 
 ---
 
