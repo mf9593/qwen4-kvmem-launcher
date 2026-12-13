@@ -379,8 +379,8 @@
     {
       "id": "blocked_worker_args",
       "symptom": "server.py rejects --basinkv, --kv-resident, --window, --prompt-batch or --lookup passed after --",
-      "cause": "server.py keeps a reserved list of worker options that the wrapper owns: kvmem-*, model, max-context, prompt-batch, window, lookup, draft-model, dflash2, basinkv, kv-sparse, kv-resident, prompt-cache, conversation-cache, batch, slots, kv, layer-split, images, image-pad.",
-      "fix": "Do not fight it - these have no working entry point in this build. In particular BasinKV (--basinkv / --kv-sparse), the documented sparse-KV offload for long context, cannot be enabled from the command line here; it would need an engine build where the wrapper exposes it."
+      "cause": "This is a mutual exclusion, not a missing entry point. The engine's own BUILD-INFO records that the polystrata-qwen4-kvmem patch adds 'mutual-exclusion guards with --basinkv / --dflash2'. KVMem (KV pool + QSA indexer + eviction pressure, multi-session) and BasinKV (fixed FP16 hot slab + full history offloaded to pinned RAM + GPU block summary index, single session) are two different KV architectures and cannot run together. server.py also reserves options the wrapper owns: kvmem-*, model, max-context, prompt-batch, window, lookup, draft-model, dflash2, prompt-cache, conversation-cache, batch, slots, kv, layer-split, images, image-pad.",
+      "fix": "Accept it - there is no patch to wait for. Long context in this build tops out near 45.9 tok/s at 160K because KVMem handles depth by compression and budget, not by sparse offload. BasinKV would in principle suit long context better, but enabling it means giving up multi-session support (sess=N) and QSA indexer compaction. Engine source is simplexai-labs/PolyStrata at v0.2.20-poly.10 plus five KVMem integration patches; the Niko1221/Strata desktop line is a different build and its changelog does not change this."
     },
     {
       "id": "old_shard_slow_mtp",
