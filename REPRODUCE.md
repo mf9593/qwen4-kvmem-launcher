@@ -202,7 +202,7 @@ https://github.com/mf9593/qwen4-kvmem-launcher
 3. 运行 python scripts/bootstrap.py --dry 看计划，确认无误后去掉 --dry 执行。
    它会下载 36.17 GB 并逐个校验。Hugging Face 不通时加 --mirror。
 4. 首次启动前先预演：
-   python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
+   python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
    必须打印出"上下文=200704 生成预算=196608"且不报路径错误。
 5. 正式启动（去掉 dry），等约 60 秒出现 ready: 行。窗口不能关。
 6. 逐项跑 manifest 里 validation 的 7 项检查：
@@ -246,10 +246,10 @@ C:\AI\
 
 ```bash
 # 1) 预演：只解析参数，不启动（1 秒出结果，先在这里排错）
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
 
 # 2) 正式启动
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
 ```
 
 预期输出关键行：
@@ -288,7 +288,7 @@ Header   : Authorization: Bearer <api.key 内容>
 |---|---|---|---|
 | 1 | 服务存活 | `curl -s -o NUL -w "%{http_code}" http://127.0.0.1:18200/health` | `200` |
 | 2 | 模型已注册 | `curl -s -H "Authorization: Bearer <KEY>" http://127.0.0.1:18200/v1/models` | 含 `Qwen4-35B-A3B` |
-| 3 | 文本出词 | `python tests/quick_bench.py` | 12GB 卡稳态中位数 > 80 tok/s（参考机器 86.7，最高 89.3）|
+| 3 | 文本出词 | `python tests/quick_bench.py` | 12GB 卡稳态中位数 > 90 tok/s（参考机器 99.6，最高 100.7）|
 | 4 | MTP 生效 | `python tests/bench_mtp.py` | 每步产出 > 1.3 token（1.0 = MTP 没加载）|
 | 5 | 看图 | `python tests/probe_vision.py` | 图+文通过；纯图报 400 且提示需配文字 |
 | 6 | 全量回归 | `python tests/full_check.py` | **13/13 通过** |
@@ -324,10 +324,11 @@ vision=gpu     视觉塔按需加载（keep 实测慢 40%，别用）
 # 开关词（不是 key=value，位置随意）
 headroom       稳态 decode 期间借显存给专家缓存 —— 务必加，配下面的 hmib=
 hmib=1024      headroom 的借用上限（MiB），worker 默认只有 128，设满才有效
+defer=4        专家延迟计算阈值 —— 无损 +9.3%，输出逐字节一致（实测见 README）
 elastic        只借 prompt 期的空闲显存，长上下文收益小（headroom 隐含它）
 ```
 
-**12 GB 卡上这组值已是实测最优**：`headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`。
+**12 GB 卡上这组值已是实测最优**：`headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`。
 
 > `headroom` 借的显存在 decode 结束就归还，所以**看显存快照看不出它生效**，只有速度会变。
 > 实测 8.5 万 token 上下文：`elastic` 32.7 tok/s → `headroom hmib=1024` 50.9–60.9 tok/s。

@@ -70,10 +70,10 @@ set KVMEM_MMPROJ=D:\Models\Qwen4-35B-A3B\mmproj-BF16.gguf
 
 ```bash
 # 日常（局域网 + 密钥）
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
 
 # 只看配置、不启动（强烈建议先用这个预演）
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
 
 # 只跑自检
 python kvmem_start.py fix
@@ -106,6 +106,7 @@ python kvmem_start.py fix
 | 词 | 作用 | 建议 |
 |---|---|---|
 | **`headroom`** | 在 `elastic` 之上，把稳态 decode 期间闲置的显存也借给专家缓存 | ✅ **默认加上**，配合 `hmib=1024` |
+| **`defer=N`** | CPU 没来得及送的专家，让 GPU 跑下一层时**异步算完再合并** | ✅ **默认加 `defer=4`**，无损 +9.3% |
 | **`elastic`** | 把空闲的 prompt 显存借给专家缓存（`headroom` 已隐含它）| 单独用也行，但没有长上下文加速 |
 | `lan` | 对外监听 `0.0.0.0` 并强制密钥校验 | 需要局域网访问时加 |
 | `dry` | 只解析参数、打印配置，不启动服务 | 每次改参数后先跑这个 |
@@ -149,11 +150,11 @@ max + 8192 必须 ≤ ctx
 
 ## 实测数据（RTX 3060 12GB / 32GB DDR4-2667）
 
-### 推荐配置 `lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
+### 推荐配置 `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
 
 | 项目 | 结果 |
 |---|---|
-| 文本 decode（短请求稳态）| **86.7 tok/s 中位，最高 89.3**（8 轮 82.5–89.3）|
+| 文本 decode（短请求稳态）| **99.6 tok/s 中位，最高 100.7**（defer=4；不加时 91.1）|
 | 同上，`elastic` 版 | 88.3 tok/s（88.8 / 81.6 / 88.3）|
 | 同上，都不加 | 76.5 tok/s（79.2 / 76.5 / 63.4）|
 | **8.5 万 token 上下文** | **50.9 → 58.6 → 60.9 tok/s**（连续第 1/2/3 次）|
@@ -188,6 +189,35 @@ max + 8192 必须 ≤ ctx
 | 170,037 | 452 tok/s | 377 s | **95%（危险）** |
 
 **安全线：单次输入 ≤ 10 万 token（约 18 万汉字）。**
+
+### `defer=` 是唯一无损的免费提速
+
+worker 的说明原文：
+
+> a CPU-missed expert whose min rank in a decode / verify call is >= N is computed
+> asynchronously while the card runs the next layer and merged there
+
+CPU 没及时送上来的专家，不阻塞等待，而是让 GPU 先算下一层，那个专家同时在后台算完再合并。
+**算的东西一个不少，只是把等待的空档填上了。**
+
+实测（`temperature=0` 固定输出，A/B 对比）：
+
+| 项 | `defer=-1`（关闭）| **`defer=4`** |
+|---|---|---|
+| 短文本 200 token | 91.1 tok/s | **99.6（峰值 100.7）** |
+| 4.1 万上下文 | 65.9 | **72.1** |
+| 输出 SHA-256 | `2d41d0b5…` | **`2d41d0b5…` 完全一致** |
+
+**逐字节相同**，不是「差不多」。所以它和下面这些有本质区别：
+
+| 参数 | 机制 | 输出 |
+|---|---|---|
+| `--defer-rank` | 异步重叠调度 | ✅ 完全一致 |
+| `--tail-skip` / `--route-top` | 跳过排名靠后的专家 | ❌ 改答案 |
+| `--cold-q2-lut` | 冷专家压到 2-bit | ❌ 改精度 |
+
+复现方法：`temperature=0` + `top_k=1` 跑同一 prompt，对比两次输出字符串的 SHA-256。
+**别用默认温度对比** —— 随机性会盖掉真实差异。
 
 ### 🔴 分片 1 必须用 2026-12-07 之后的版本
 

@@ -207,6 +207,15 @@ for _a in _argv:
     if _a.startswith("hmib="):
         _hmib_arg = _a.split("=", 1)[1].strip()
 
+# defer=NNN turns on Expert Deferral: a CPU-missed expert whose min rank is >= N
+# is computed asynchronously while the card runs the next layer, then merged. It
+# is a scheduling overlap rather than skipped work, so the output should stay
+# byte-identical; -1 is the upstream default (off).
+_defer_arg = ""
+for _a in _argv:
+    if _a.startswith("defer="):
+        _defer_arg = _a.split("=", 1)[1].strip()
+
 _lan = "lan" in _argv
 _argv = [a for a in _argv if a != "lan"]
 
@@ -309,6 +318,12 @@ if _hmib_arg:
         _elastic_flag = "--elastic-experts-headroom"
         print("提示: hmib= 只对 headroom 生效，已自动启用 headroom。", flush=True)
 
+if _defer_arg:
+    if not (_defer_arg.lstrip("-").isdigit()) or not -1 <= int(_defer_arg) <= 256:
+        print("参数错误: defer=%s 需要 -1 或 0..256 的整数（-1 关闭，0 推迟所有 CPU 未命中）。"
+              % _defer_arg, flush=True)
+        sys.exit(2)
+
 mode = next((a for a in _argv if a in _MODE_WORDS), "long")
 _rest = [a for a in _argv
          if a not in _MODE_WORDS
@@ -321,7 +336,8 @@ _rest = [a for a in _argv
          and not a.startswith("tb=")
          and not a.startswith("pool=")
          and not a.startswith("sess=")
-         and not a.startswith("hmib=")]
+         and not a.startswith("hmib=")
+         and not a.startswith("defer=")]
 
 drafts = _rest[0] if len(_rest) > 0 else "2"
 kv = _rest[1] if len(_rest) > 1 else "q8_0"
@@ -438,11 +454,16 @@ if _vision_mode in ("gpu", "keep", "cpu") and os.path.isfile(VISION_WORKER) and 
         # rejects for a resident GPU encoder) so the encoder stays in VRAM.
         args += ["--vision-tokens", "1024"]
     _vision_on = True
+_worker_extra = []
 if _elastic_flag:
-    # argparse.REMAINDER: everything after "--" is forwarded to the worker as-is
-    args += ["--", _elastic_flag]
+    _worker_extra.append(_elastic_flag)
     if _hmib_arg:
-        args += ["--elastic-headroom-mib", _hmib_arg]
+        _worker_extra += ["--elastic-headroom-mib", _hmib_arg]
+if _defer_arg:
+    _worker_extra += ["--defer-rank", _defer_arg]
+if _worker_extra:
+    # argparse.REMAINDER: everything after "--" is forwarded to the worker as-is
+    args += ["--"] + _worker_extra
 env = os.environ.copy()
 env["PYTHONPATH"] = os.path.join(ROOT, "tools", "polystrata")
 if _lan:
@@ -503,6 +524,8 @@ print("启动参数: 模式=%s  MTP=%s  KV=%s  上下文=%s  生成预算=%s  �
 if _hmib_arg:
     print("专家缓存弹性: headroom 借用上限 %s MiB（worker 默认 128），已转发给 worker"
           % _hmib_arg, flush=True)
+if _defer_arg:
+    print("专家延迟计算: --defer-rank %s（-1 为关闭），已转发给 worker" % _defer_arg, flush=True)
 if _lan:
     print("已启用密钥校验：客户端需带 Authorization: Bearer 或 x-api-key 头。", flush=True)
 if dry_only:

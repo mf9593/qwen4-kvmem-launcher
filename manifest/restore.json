@@ -188,7 +188,7 @@
     {
       "n": 6,
       "action": "dry_run",
-      "detail": "Run `python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry`. It must print the resolved argument list and exit without starting the server. Fix any path error here, not after a one-minute model load."
+      "detail": "Run `python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry`. It must print the resolved argument list and exit without starting the server. Fix any path error here, not after a one-minute model load."
     },
     {
       "n": 7,
@@ -203,7 +203,7 @@
   ],
 
   "launch": {
-    "verified_command": "python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704",
+    "verified_command": "python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704",
     "dry_run_suffix": " append `dry` to print the resolved config without starting",
     "positional": [
       "mode: speed | quality | long | lan (default long)",
@@ -227,10 +227,12 @@
       "vidle=NN": "idle seconds before an elastic GPU encoder unloads (default 120)",
       "pool=NNNN": "one shared KV pool for prompt + generation; must be >= max+8192 and <= ctx",
       "sess=NN": "retained conversation histories, 1-16 (worker default 4; 1 uses the least RAM)",
-      "hmib=NNN": "headroom borrowing ceiling in MiB, 0-1024; worker default 128. Set 1024 to get the measured gain."
+      "hmib=NNN": "headroom borrowing ceiling in MiB, 0-1024; worker default 128. Set 1024 to get the measured gain.",
+      "defer=NNN": "Expert Deferral threshold, -1 (off) or 0-256; measured +9.3% at 4 with byte-identical output."
     },
     "switch_words": {
       "headroom": "on top of elastic, also lend steady-decode idle VRAM to the expert cache. Add it by default together with hmib=1024: measured 32.7 -> 50.9-60.9 tok/s at 85K context and 33-36 at 107K.",
+      "defer=NNN": "turns on Expert Deferral: a CPU-missed expert whose min rank is >= N is computed asynchronously while the GPU runs the next layer, then merged. Nothing is skipped, so the output stays byte-identical - verified by SHA-256 at temperature=0. Add defer=4 by default: measured 91.1 -> 99.6 tok/s short and 65.9 -> 72.1 at 41K, i.e. +9.3%.",
       "elastic": "lend idle prompt VRAM to the expert cache. headroom implies it; used alone it gives no long-context gain.",
       "lan": "listen on 0.0.0.0 and enforce the API key",
       "dry": "resolve and print the configuration, start nothing",
@@ -247,7 +249,7 @@
   },
 
   "recommended_config_12gb": {
-    "command": "kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704",
+    "command": "kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704",
     "context_tokens": 200704,
     "kv_pool_tokens": 196608,
     "max_output_tokens": 32768,
@@ -255,7 +257,8 @@
     "retained_sessions": 1,
     "measured": {
       "decode_tok_per_s_short_old_shard": "70.8 median at 512 tokens with the pre-2026-12-07 shard 1, MTP 85-87%",
-      "decode_tok_per_s_short": "86.7 median, 89.3 peak at 512 tokens with the current shard 1, MTP 99-100%. Range 82.5-89.3 over 8 consecutive runs.",
+      "decode_tok_per_s_short": "99.6 median, 100.7 peak at 200 tokens with defer=4 and the current shard 1, MTP 99-100%; 91.1 with defer=-1.",
+      "defer_gain": "91.1 -> 99.6 tok/s short (+9.3%) and 65.9 -> 72.1 at 41K (+9.4%), with output SHA-256 unchanged at temperature=0.",
       "mtp_accept_rate_by_shard": "old shard 1: 85-87%; current shard 1: 99-100%. Tokens per step 1.40 -> 1.50.",
       "decode_tok_per_s_at_85k_context": "50.9 / 58.6 / 60.9 on consecutive runs 1/2/3; 32.7 on the elastic build",
       "decode_tok_per_s_at_107k_context": "33-36 in a real agent session",
@@ -366,6 +369,18 @@
       "symptom": "System memory saturates and the machine pages",
       "cause": "pool=262144 keeps roughly 5.9 GB of KV per conversation; with more than one retained session it does not fit in 32 GB.",
       "fix": "pool=196608 with sess=1 (ctx=200704). Beyond 100000 input tokens the host RAM is the limit, not the pool."
+    },
+    {
+      "id": "approximation_switches_change_output",
+      "symptom": "A tuning guide suggests --cold-q2-lut --tail-skip 4 for a big speed-up, and answers start drifting",
+      "cause": "Those switches trade accuracy for speed: --tail-skip drops experts ranked below N, --route-top does the same inside VRAM, --cache-bias biases routing toward resident experts, and --cold-q2-lut re-quantizes cold experts to 2 bits. A published 8 GB test combined all of them for +49% and explicitly did not measure answer accuracy.",
+      "fix": "Use --defer-rank instead. It changes scheduling, not arithmetic, so the output is byte-identical (verified by SHA-256 at temperature=0) while still giving +9.3%. Only reach for the approximation switches if you accept different answers."
+    },
+    {
+      "id": "blocked_worker_args",
+      "symptom": "server.py rejects --basinkv, --kv-resident, --window, --prompt-batch or --lookup passed after --",
+      "cause": "server.py keeps a reserved list of worker options that the wrapper owns: kvmem-*, model, max-context, prompt-batch, window, lookup, draft-model, dflash2, basinkv, kv-sparse, kv-resident, prompt-cache, conversation-cache, batch, slots, kv, layer-split, images, image-pad.",
+      "fix": "Do not fight it - these have no working entry point in this build. In particular BasinKV (--basinkv / --kv-sparse), the documented sparse-KV offload for long context, cannot be enabled from the command line here; it would need an engine build where the wrapper exposes it."
     },
     {
       "id": "old_shard_slow_mtp",

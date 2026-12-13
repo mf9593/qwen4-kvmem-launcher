@@ -72,10 +72,10 @@ only on a multi-GPU box.
 
 ```bash
 # everyday: LAN listening + API key
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
 
 # dry run: resolve and print the configuration, start nothing (use this first)
-python kvmem_start.py lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704 dry
 
 # re-apply the upstream patch only
 python kvmem_start.py fix
@@ -154,11 +154,11 @@ max + 8192 <= ctx
 
 ## Measured on RTX 3060 12 GB / 32 GB DDR4-2667
 
-### Recommended: `lan 2 q8_0 headroom hmib=1024 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
+### Recommended: `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
 
 | Metric | Result |
 |---|---|
-| Text decode, short request, steady state | **86.7 tok/s median, 89.3 peak** (8 runs, 82.5–89.3) |
+| Text decode, short request, steady state | **99.6 tok/s median, 100.7 peak** (defer=4; 91.1 without) |
 | Same, `elastic` build | 88.3 tok/s (88.8 / 81.6 / 88.3) |
 | Same, neither switch | 76.5 tok/s (79.2 / 76.5 / 63.4) |
 | **85,000-token context** | **50.9 → 58.6 → 60.9 tok/s** (consecutive runs 1/2/3) |
@@ -195,6 +195,34 @@ show it working** — only the speed changes.
 | 170,037 | 452 tok/s | 377 s | **95% (dangerous)** |
 
 **Safe limit: a single prompt of 100,000 tokens or less (about 180,000 Chinese characters).**
+
+### `defer=` is the only free and lossless speed-up
+
+The worker's own wording:
+
+> a CPU-missed expert whose min rank in a decode / verify call is >= N is computed
+> asynchronously while the card runs the next layer and merged there
+
+Nothing is skipped - the GPU starts the next layer instead of waiting, and the missing
+expert finishes in the background and gets merged. Measured A/B with `temperature=0`
+so the output is deterministic:
+
+| Metric | `defer=-1` (off) | **`defer=4`** |
+|---|---|---|
+| 200-token decode | 91.1 tok/s | **99.6 (100.7 peak)** |
+| 41K context | 65.9 | **72.1** |
+| Output SHA-256 | `2d41d0b5...` | **`2d41d0b5...` identical** |
+
+Byte-identical, not "close enough". Contrast with switches that do cost quality:
+
+| Switch | Mechanism | Output |
+|---|---|---|
+| `--defer-rank` | overlap scheduling | ✅ identical |
+| `--tail-skip` / `--route-top` | drop low-ranked experts | ❌ answers change |
+| `--cold-q2-lut` | cold experts to 2-bit | ❌ precision loss |
+
+To verify: `temperature=0` plus `top_k=1`, same prompt, compare the SHA-256 of both
+output strings. Comparing at the default temperature hides the difference in noise.
 
 ### Shard 1 must be the build from after 2026-12-07
 
