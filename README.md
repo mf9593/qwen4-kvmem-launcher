@@ -354,6 +354,8 @@ reserve    1,024   ← server.py 自己留的 → 所以 ctx ≥ pool + 1024
 | 隐藏环境变量 `STRATA_DENSE_I8_TC=1` | INT8 tensor core | 99.0（-8.2%）| ❌ 空壳 |
 | 隐藏环境变量 `STRATA_POLY_EXPERT_TILES=8` | 专家分块 | 103.6（-4.0%）| ❌ 空壳 |
 | 隐藏变量 `STRATA_NV_Q4=1`（文章里的）| 切 FAST 模式 +27% prefill | — | ❌ **本 worker 二进制里没有**（grep `NV_Q4` 0 命中）|
+| Seppia 引擎（v0.7.0, IQ4_XS + DFlash2 + `--vram-budget auto/11gb/10gb`）| 12GiB 卡 280 tok/s（3090 限显存档）| **全部 OOM**：GPU OOM ×2（`cudaEventSynchronize`）+ pinned host RAM 不足（layer 38, 144 MiB）| ❌ **32GB RAM 不够 offload**（IQ4_XS 29.8GB 已满，pinned 拿不到）|
+| Seppia + IQ3_XXS | 小模型省内存 | `unsupported ggml_type 21`（不认 IQ3_XXS 格式）| ❌ 无第三种模型可选 |
 
 ---
 
