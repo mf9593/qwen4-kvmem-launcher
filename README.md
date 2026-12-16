@@ -350,6 +350,10 @@ reserve    1,024   ← server.py 自己留的 → 所以 ctx ≥ pool + 1024
 | `pool=262144` | 全窗口记忆 | 内存必爆 | ❌ 单份 KV 约 5.9 GB |
 | `pool` 131072→98304 | 腾显存提速 | **速度无变化** | 🟡 KV 按需增长，上限本就没用完 |
 | `--vision-elastic-mib` 调小 | 挤显存 | +252 MiB | 🟡 收益 <3% |
+| 隐藏环境变量 `STRATA_FAST_ATTN=1` | 快速 attention 路径 | 102.4（-5.1%）| ❌ 空壳（或只对特定量化）|
+| 隐藏环境变量 `STRATA_DENSE_I8_TC=1` | INT8 tensor core | 99.0（-8.2%）| ❌ 空壳 |
+| 隐藏环境变量 `STRATA_POLY_EXPERT_TILES=8` | 专家分块 | 103.6（-4.0%）| ❌ 空壳 |
+| 隐藏变量 `STRATA_NV_Q4=1`（文章里的）| 切 FAST 模式 +27% prefill | — | ❌ **本 worker 二进制里没有**（grep `NV_Q4` 0 命中）|
 
 ---
 
