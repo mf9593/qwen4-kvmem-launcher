@@ -148,6 +148,33 @@ max + 8192 必须 ≤ ctx
 
 ---
 
+### 模型升级：UD-IQ4_XS（2026-12-16）
+
+模型从 `UD-Q4_K_M`（35.2 GB）换成 `UD-IQ4_XS`（29.8 GB）：32 GB 内存刚好装得下，
+NVMe page file 缺页消失。实测 **107.9 tok/s 中位 / 111.8 峰值**（200 tok 贪心解码），
+代码类 prompt **92.8 tok/s**。
+
+| 场景 | Q4_K_M（35.2 GB）| **UD-IQ4_XS（29.8 GB）** |
+|---|---|---|
+| numbers 200 tok | 99.0 | **107.9 中位 / 111.8 峰值** |
+| code_explain 200 tok | ~72 | **92.8 / 95.8** |
+| 模型体积 | 35.2 GB（超内存 3.2 GB，走 page file）| **29.8 GB（全进 32GB RAM，零缺页）** |
+
+用法（环境变量切换模型，其余参数不变）：
+
+```bat
+set KVMEM_MODEL=C://AI//Model//IQ4_XS//Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
+```
+
+下载源：ModelScope `unsloth/Qwen4-35B-A3B-GGUF` 的 `UD-IQ4_XS/` 两个分片
+（00001 20.5 GB + 00002 11.5 GB）。
+
+精度对照（Unsloth 官方 300 题：GSM8K+MATH-500+CRUXEval-O+MMLU-Pro）：
+`UD-IQ4_XS` 95.2% vs BF16 95.3%，与 `Q4_K_M` 同级（差 0.2 个百分点内）。
+代价是 Top-1 一致率 91.8% vs 93.2%（-1.4%）。
+
+---
 ## 实测数据（RTX 3060 12GB / 32GB DDR4-2667）
 
 ### 推荐配置 `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
