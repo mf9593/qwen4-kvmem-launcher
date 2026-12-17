@@ -120,6 +120,15 @@ Strata 的 CPU 视觉塔零显存代价（槽 6452→6450、numbers 196.2→196.
 → 「512K 日用档」我们这边也能做到且不用换引擎；日常 128K 主档的 16K/256K decode（106–118 / 62）
 仍高于他们同档数字（16K 63 / 256K 57.6；口径不同——他们 1,024-token 生成、我们 200）。
 
+**2026-12-17 晚：主 bat 已升 512K** —— `bat/Strata-IQ3XXS-18301.bat` / `Strata-IQ4XS-18301.bat`
+的 `--context` 改为 `524288`；另留 **256K 备份脚本** `bat/Strata-IQ3XXS-256k-18301.bat`。
+512K 下槽 5929（128K 是 6450），短文本几乎不变：numbers 195.8（128K 196.2）、code 114.8（116.5）。
+
+**关于源码补丁能不能搬到 Windows**：他们的补丁在 **Linux（GCC + CUDA 13 + Ninja）** 编；
+Windows 端的 `qwen4-start.cmd` 其实是 `wsl.exe` 调 WSL2 里的 Linux 引擎 + TCP 转发。
+**Linux ELF 不能直接在 Windows 原生跑**；要在 Windows 原生用只能拿 MSVC 19.44+ / CUDA 13 重编（且补丁针对 0.1.73，
+我们已是 0.1.81，未验证）。当前这台机的 5 个 bat 仍是原生 Windows Strata（0.2.33 control + 引擎 0.1.81）。
+
 ---
 
 ## 2. 四种搭配的最优解脚本（`bat/`）
@@ -136,7 +145,7 @@ Strata 的 CPU 视觉塔零显存代价（槽 6452→6450、numbers 196.2→196.
 ```bat
 cd /d C:\AI\_strata\control183
 call bin\strata.cmd launch --model-path "C:\AI\Model\IQ3_XXS" --model gsq-rco-iq3_xxs ^
-  --family qwen4-35b-a3b --context 128k --vision on --tune skip --access lan ^
+  --family qwen4-35b-a3b --context 524288 --vision on --tune skip --access lan ^
   --port 18301 --no-tui --yes --feed "C:\AI\_strata" ^
   --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200
 ```
@@ -215,7 +224,8 @@ KVMem 是 LAN 模式，调 `/v1/*` 要带 `Authorization: Bearer <C:\AI\api.key>
   跑完的结论是 “Your current settings are already the fastest we found. Nothing was changed”，
   存了 preset `IQ3_XXS 128K – Full speed`；`Learn which experts to keep` 这台**不适用**
   （`this PC does not match: resident ram`）。不值得再跑。
-- `--context 128k`：256k 也能起（配 `--kv-resident 20480` 时 `max_model_len 262144`），速度不变；日常用 128k。
+- `--context 524288`（512K，主 bat 默认）：直接起（`max_model_len 524288`），槽 5929；`--context 256k` 也能起（`262144`，槽 6450）
+  —— 256K 已作为备份脚本 `bat/Strata-IQ3XXS-256k-18301.bat` 保留；128K 时代槽 6450 也一样（KV 变小后槽位不再涨）。
 
 ### 3.1 其余三种搭配的补调/复测（2026-12-17 晚）
 

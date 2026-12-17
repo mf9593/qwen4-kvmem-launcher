@@ -192,7 +192,9 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 **Strata 最优配置**（`bat/Strata-IQ3XXS-18301.bat`）：control 0.2.33 + q4-lite 引擎 **pin 0.1.81**
 （0.2.33 自带的 0.1.83 有 −14% 回归）+ `--drafting dflash2 --set pool-workers=4 --kv q4_0
 --set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）；IQ4_XS 同套只把
-reserve 改 **64**（单独扫出来的更优点）。四个 bat 都用 `lan`（0.0.0.0，局域网可连）→ 要 API key：
+reserve 改 **64**（单独扫出来的更优点）。两个 Strata bat 现为 `--context 524288`（**512K**，槽 5929，
+numbers 195.8 / code 114.8 与 128K 持平）；**256K 备份脚本** `bat/Strata-IQ3XXS-256k-18301.bat`（槽 6450）。
+四个 bat 都用 `lan`（0.0.0.0，局域网可连）→ 要 API key：
 Strata 的 key 自动生成、`strata launch --show-key` 看；KVMem 的在 `C:\AI\api.key`。
 **看图（vision）**：Strata 两个 bat 已开 `--vision on`（12GB 卡自动走 CPU 视觉塔，不占显存不减速；槽 6450；
 首图 4.6–5.5 s / 续问 0.7–0.8 s）；IQ4_XS 目录已补 `mmproj-BF16.gguf`；KVMem 两档 `images on`。详见 docs/STRATA.md。
