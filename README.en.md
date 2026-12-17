@@ -152,6 +152,28 @@ max + 8192 <= ctx
 
 ---
 
+## Two engines × two models: 4 combinations (2026-12-17)
+
+The same Qwen4-35B-A3B also runs on **Strata 0.2.33** (upstream sibling of KVMem). Two models
+(`GSQ-RCO-IQ3_XXS` 3.25 bpw and `UD-IQ4_XS` 4.5 bpw) × two engines = 4 combos, launchers in
+[`bat/`](bat/). Measured on RTX 3060 12 GB / 32 GB, temperature 0, `tests/bench_4combos.py`:
+
+| Combo | short `numbers` | 16K-context decode | `code` | tuned? |
+|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS** | **196.6 / 197.7** | **104.7–111.2** | **113.3 / 123.3** | ✅ |
+| Strata + UD-IQ4_XS | 174.3 / 179.7 | 85.0–95.9 | 100.0 / 108.2 | 🟡 borrowed flags |
+| KVMem + GSQ-RCO-IQ3_XXS | 106.6 / 109.6 | 51.4–59.2 | 84.6 / 89.0 | 🟡 |
+| KVMem + UD-IQ4_XS | 85.5 / 101.0 | 47.5–62.9 | 68.7 / 74.5 | 🟡 borrowed flags |
+
+Strata best flags (`bat/Strata-IQ3XXS-18301.bat`): control 0.2.33 + **pin q4-lite engine 0.1.81**
+(0.1.83 regressed −14%) + `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048
+--set vram-reserve-mib=200` (expert-cache slots 5695→6452).
+
+Full flag-by-flag notes, pitfalls (`--kv nvfp4`, Basalt/STQ needs Blackwell, `no-pool`, `tune`,
+`kv-resident`, pool-workers sweep 1–11 …), model mapping, quality and capability vs
+DeepSeek-V4.1-Flash (~78–82%) are in [`docs/STRATA.md`](docs/STRATA.md) (Chinese).
+
+---
 ## Measured on RTX 3060 12 GB / 32 GB DDR4-2667
 
 ### Recommended: `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
@@ -383,20 +405,23 @@ curl -s -H "Authorization: Bearer <KEY>" http://127.0.0.1:18200/props
 ```
 kvmem_start.py            the launcher
 start-example.bat         a one-line .bat for double-clicking
+bat/                      final optimal scripts for the 4 combos (Strata×2 + KVMem×2, 2026-12-17)
+docs/STRATA.md            second engine Strata: 4-combo table, flags, pitfalls, model mapping
 scripts/bootstrap.py      download + verify + extract + key generation
 manifest/restore.json     machine-readable: URLs, sizes, hashes, params, checks
-tests/                    quick_bench, bench_mtp, probe_vision, long_prompt, full_check
+tests/                    quick_bench, bench_mtp, bench_4combos, probe_vision, long_prompt, full_check
 REPRODUCE.md              step-by-step restore guide (bilingual)
 PATCH.md                  the single required upstream patch, with context
 THIRD-PARTY.md            provenance and licenses of everything not shipped here
 ```
 
-Five test probes, all read-only:
+Six test probes, all read-only:
 
 | Script | What it proves |
 |---|---|
 | `tests/quick_bench.py` | steady-state decode speed (warm-up rounds discarded) |
 | `tests/bench_mtp.py` | speculative decoding is actually active (tokens per step) |
+| `tests/bench_4combos.py` | cross-combo bench: numbers / 16K context / code, decode + prefill; `python tests/bench_4combos.py <port> "<label>"` |
 | `tests/probe_vision.py` | which multimodal payload shapes the server accepts |
 | `tests/long_prompt_test.py` | a prompt far beyond the old 40960 budget is accepted intact |
 | `tests/full_check.py` | 13-point regression: health, models, streaming, vision, tools, effort gears, 401, 400, stop sequences |

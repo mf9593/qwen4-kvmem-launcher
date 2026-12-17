@@ -1,0 +1,230 @@
+# 双引擎 × 两模型：4 种搭配、最优解脚本与踩坑记录（2026-12-17）
+
+本仓库原本只给 **KVMem (PolyStrata)** 写启动器。2026-12-16~17 我们又调了第二个引擎
+**Strata 0.2.33**（同一作者体系的上游，Niko1221/Strata），并把两个模型（`GSQ-RCO-IQ3_XXS`
+与 `UD-IQ4_XS`）在两种引擎上全部实测了一遍。现在覆盖 **2 引擎 × 2 模型 = 4 种搭配**。
+
+硬件口径不变：**RTX 3060 12GB / 32GB DDR4-2667 / Windows 11**。
+
+---
+
+## 1. 4 种搭配实测总表（2026-12-17，同一台机器，同一天）
+
+脚本：`tests/bench_4combos.py`。温度 0；短文本和写代码 3 轮 64 tok 预热 + 5 轮中位/最高；
+16K 上下文为 520 段中文填充（16,558 token），预热 1 次后取 2 次。
+
+| 搭配 | 短文本 numbers 200 tok | **16K 上下文 decode** | 16K 冷 prefill | 写代码 code 400 tok |
+|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS** | **196.6 中位 / 197.7 最高** | **104.7–111.2** | 缓存命中（prompt_n=4）| **113.3 / 123.3** |
+| Strata + UD-IQ4_XS | 174.3 / 179.7 | 85.0–95.9 | 缓存命中 | 100.0 / 108.2 |
+| KVMem + GSQ-RCO-IQ3_XXS | 106.6 / 109.6 | 51.4–59.2 | **833 tok/s** | 84.6 / 89.0 |
+| KVMem + UD-IQ4_XS | 85.5 / 101.0 | 47.5–62.9 | **690 tok/s** | 68.7 / 74.5 |
+
+**结论：Strata + GSQ-RCO-IQ3_XXS 三项全胜，是唯一“逐项调过”的最优解。**
+
+| 搭配 | 是否最优 | 说明 |
+|---|---|---|
+| Strata + GSQ-RCO-IQ3_XXS | ✅ 是 | DFlash2 / 引擎 pin 0.1.81 / pool-workers=4 / kv q4_0 / prefill 2048 / vram-reserve 200 逐项扫出 |
+| Strata + UD-IQ4_XS | 🟡 借用 | 原样套 IQ3_XXS 的最优参数；没单独为 IQ4_XS 扫参（专家更占显存）|
+| KVMem + GSQ-RCO-IQ3_XXS | 🟡 基本是 | 沿用 README 调过的 KVMem 参数（headroom hmib=1024 / defer=4 / pool=196608）|
+| KVMem + UD-IQ4_XS | 🟡 借用 | 同一组 KVMem 参数，没单独扫 |
+
+**KVMem 在这个口径下两项都不如 Strata**；它的价值是 200K 上下文的天然窗口（Strata 0.2.33 的
+`--context` 最高 256k，默认我们用 128k）和看图画图等原有特性，不再是“高吞吐”路线。
+
+补充：Strata 0.2.32 + DFlash2 的 128K 上下文实测（128K 派单）——
+
+| 场景 | prompt_n | prefill | decode |
+|---|---|---|---|
+| 16K | 16,558 | 1500 tok/s | 104.2 tok/s |
+| 128K | 127,618 | 1524 tok/s | **102.7 tok/s** |
+
+即 16K→128K decode 只掉 1.4%（KV 压缩 + KV streaming 99.9% 命中显存）。
+
+---
+
+## 2. 四种搭配的最优解脚本（`bat/`）
+
+| 搭配 | 脚本 | 端口 |
+|---|---|---|
+| Strata + IQ3_XXS | `bat/Strata-IQ3XXS-18301.bat` | 18301 |
+| Strata + IQ4_XS | `bat/Strata-IQ4XS-18301.bat` | 18301 |
+| KVMem + IQ3_XXS | `bat/KVMem-IQ3XXS-18200.bat` | 18200 |
+| KVMem + IQ4_XS | `bat/KVMem-IQ4XS-18200.bat` | 18200 |
+
+### 2.1 Strata 最优命令（IQ3_XXS）
+
+```bat
+cd /d C:\AI\_strata\control183
+call bin\strata.cmd launch --model-path "C:\AI\Model\IQ3_XXS" --model gsq-rco-iq3_xxs ^
+  --family qwen4-35b-a3b --context 128k --vision off --tune skip --access local ^
+  --port 18301 --no-tui --yes --feed "C:\AI\_strata" ^
+  --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200
+```
+
+IQ4_XS 只换 `--model-path "C:\AI\Model\IQ4_XS" --model UD-IQ4_XS`。
+
+**前置（关键 4 件，缺一不可）**：
+
+1. **control 0.2.33**：`strata-control-0.1.83-windows-x86_64.zip`（60.9 MB）解压到 `C:\AI\_strata\control183`；
+2. **本地 feed**：0.2.33 的 `strata-feed.json` + `strata-feed.json.sig` 放到 `C:\AI\_strata\`，`--feed` 指它
+   （这机器直连 GitHub 不通）；
+3. **q4-lite 引擎 pin 0.1.81**（0.2.33 自带的 0.1.83 有回归，见 §4.1）：写文件
+   `C:\Users\poxiao\AppData\Local\Strata\components\shapes\q4_lite\.updates\state.json`：
+   ```json
+   {"engine": {"pinned": "0.1.81-windows-x86_64-cuda-cuda13"}}
+   ```
+   删掉该文件即回到 newest（0.1.83）。
+4. **DFlash2 drafter 包**：`D:\Strata-data\dflash2\qwen4-35b-a3b-dflash2.q4_0-selq4.pack`。
+   下载命令：`strata drafting fetch --family qwen4-35b-a3b --model gsq-rco-iq3_xxs --mode dflash2`（0.79 GB）。
+
+启动约 60–64 秒就绪；日志里应有：
+`DFlash2 drafter on (... qwen4-35b-a3b-dflash2.q4_0-selq4.pack ...; windows up to 8 tokens; no MTP layer is loaded`。
+
+### 2.2 KVMem（原 README 路线，端口 18200）
+
+```bat
+cd /d C:\AI
+set KVMEM_MODEL=C:\AI\Model\IQ3_XXS\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
+python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
+```
+
+IQ4_XS：`set KVMEM_MODEL=C:\AI\Model\IQ4_XS\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`，其余不变。
+KVMem 是 LAN 模式，调 `/v1/*` 要带 `Authorization: Bearer <C:\AI\api.key>`（`tests/bench_4combos.py`
+对 18200 端口会自动带上）。
+
+---
+
+## 3. 参数为什么是这些值（Strata + IQ3_XXS 优化路径）
+
+| 阶段 | numbers 中位/最高 | code 中位/最高 | 备注 |
+|---|---|---|---|
+| 0.2.32 + MTP | 154.6 | 112.1 | 基线 |
+| **+ DFlash2**（0.2.32）| 186.1 / 196.4 | 120.0 / 121.6 | **+20%**，最大单项 |
+| 0.2.33 + 引擎 0.1.83 | 160.5 / 173.1 | 102.5 / 107.2 | ❌ 回归 −14% |
+| 0.2.33 + pin 0.1.81 | 177.7 / 193.6 | 110.6 / 113.6 | 回到正轨 |
+| + pool-workers=4（扫 1/2/3/4/5/11）| 189.3 / 196.1 | 114.3 / 117.7 | 11 个核 → 149.6 崩 |
+| + `--kv q4_0` 单独 | 176.4 / 197.4 | 106.4 / 114.5 | 单独无收益（只多 65 槽）|
+| + `--set prefill=2048` | 182.0 / 197.8 | 109.9 / 113.6 | 单独无收益 |
+| **+ `--set vram-reserve-mib=200`** | **196.6 / 197.2** | **115.3 / 122.8** | **真正杠杆**：960→200，槽 5695→6452（63%）|
+| 同上 reserve=64 | 194.6 / 199.1 | 109.0 / 127.3 | 6574 槽；峰值最高但中位回落、更险 → 不选 |
+
+**逐项解释**：
+
+- `--drafting dflash2`：比模型自带 MTP 快 **+20%**（numbers 154.6→186.1）。DFlash2 与 MTP **互斥**，
+  日志确认 `no MTP layer is loaded`。注意 0.2.33 notes 里那个“DFlash2 被悄悄换 MTP”的坑只影响
+  `.strata` 官方包档（Compact/Balanced/Ultra）；我们这种 GGUF（GSQ-RCO-IQ3_XXS）在 0.2.32 就已经是真的 DFlash2。
+- `--set pool-workers=4`：用 worker 数与 CPU 参与的扫描（1/2/3/4/5 默认/11）：
+  1→168.9、2→192.7、3→190.4、**4→189.3（code 最高）**、5→177.7、**11→149.6（code 79.3 崩）**。
+  4 是甜点，11 个线程反抢 CPU/带宽跌 30%。
+- `--kv q4_0`：KV 从 int8 减半（约 5.9 KB/token）。**单独没收益**（只多 65 槽，5695→5760）；
+  与 reserve 拉满一起用属于“顺手给缓存再加一点槽”。想保 KV 精度可以去掉，掉的量在噪声内（~1%）。
+- `--set prefill=2048`：降低 prefill workspace；单独测 2048 vs 4096 无差；保留只为“不占显存”。
+- `--set vram-reserve-mib=200`：默认 960 MiB 的保留压到 200 MiB → 空闲 7.73→7.80 GiB →
+  expert cache 槽 5695→**6452（63%）** → 吞吐中位 +4%（189.3→196.6），code 峰值 122.8。
+  这是整套里**唯一一个单独就能拿收益**的开关。压到 64 MiB 能到 6574 槽、单次 199.1，
+  但中位 194.6、code 中位 109 回落，且余量只剩 ~600–700 MiB → 选 200 更稳。
+- `--tune skip`：`strata tune auto`（quick + allow-small-differences + allow-not-repeatable）
+  跑完的结论是 “Your current settings are already the fastest we found. Nothing was changed”，
+  存了 preset `IQ3_XXS 128K – Full speed`；`Learn which experts to keep` 这台**不适用**
+  （`this PC does not match: resident ram`）。不值得再跑。
+- `--context 128k`：256k 也能起（配 `--kv-resident 20480` 时 `max_model_len 262144`），速度不变；日常用 128k。
+
+---
+
+## 4. 踩坑记录（2026-12-17，热乎）
+
+### 4.1 🔴 0.2.33 的 q4-lite 引擎 0.1.83 是回归，pin 回 0.1.81
+
+| 引擎 | numbers | code | code-high |
+|---|---|---|---|
+| 0.1.81（0.2.32 时代 / pin 后）| 186.1 / 196.4 | 120.0 / 121.6 | 112.8 / 114.2 |
+| **0.1.83（0.2.33 新引擎）** | **160.5 / 173.1** | **102.5 / 107.2** | **95.3 / 97.2** |
+
+−14%~−15%，且**不是配置问题**：两边启动参数、DFlash2 窗口（8 tokens）、draft 接受率
+（158/169 vs 157/174）都一致，日志同样 `DFlash2 drafter on ... no MTP layer is loaded`。
+0.2.33 还重写了 `expert-profile-40x256.bin`（18:53，校准专家序生效）——也没有收益。
+
+**怎么 pin**：`strata components use 0.1.81` 会报 `'0.1.81' matches more than one installed engine`
+（两个 shape 的文件夹同名），所以手写
+`...\components\shapes\q4_lite\.updates\state.json` → `{"engine": {"pinned": "0.1.81-windows-x86_64-cuda-cuda13"}}`。
+写完后 `components engines` 显示 q4_lite 的 0.1.81 为 in use。
+**确认过 0.2.32 的 control（0.1.82）也认这个 pin 文件**。删掉该文件 = 回 newest。
+
+### 4.2 其他坑（都实测过，别再走）
+
+| 试了什么 | 结果 |
+|---|---|
+| `--kv nvfp4` | ❌ `argument --kv: 'nvfp4' is not a memory format. Choose one of: int8, q4_0, k8v4, fp16, fp8, k8v8`（NVFP4 KV 是 Blackwell sm_120 专属）|
+| **Basalt / STQ 包**（.basalt 容器，含 STQ-Trellis、nvfp4 KV、1M 上下文）| ❌ **主卡必须 Blackwell（sm_120）**；Ampere sm_86（3060）只能当 multi-GPU 的 peer 且只限 Flash-Next/GLM/DeepSeek/Hy4。视频里“12G 卡闭眼冲”是把 5080 锁显存到 10.5G 模拟出来的，不是 3060 实测 |
+| `--set no-pool=1` | ❌ 引擎直接起不来：`verify: needs the profile-filled VRAM expert tier (--expert-profile and --expert-cache)` |
+| `--cpu-coexec N` | ❌ launch help 写明 **Ling-3.2-Air only**；q4-lite 引擎二进制里 0 个 `cpu-coexec` 串。CPU 参与走的是另一条 `--pool-workers` |
+| `--set kv-resident=20480` | 🟡 能跑（KV streaming 到 pinned RAM，日志 `resident RAM mode: 5.11 GiB ... 0 blob reads from the file`），槽 6432、numbers 193.8 / code 114.5 —— 中性，无收益 |
+| `--context 256k` + kv-resident | 🟡 能起（`max_model_len 262144`），槽 6432；Strata 最高 256k，不是 1M |
+| `--kv q4_0` / `prefill=2048` 单独 | 🟡 无收益（见 §3），必须配 reserve 200 才见真章 |
+| `--set vram-reserve-mib=64` | 🟡 6574 槽、numbers 峰值 199.1，但中位 194.6 / code 109 回落，余量只剩 ~600 MiB，不选 |
+| `strata tune auto`（全开）| 🟡 0 收益；`Learn which experts to keep` 不适用（`resident ram` 不匹配）|
+| `--kv-resident` 之外的 1M 上下文 / nvfp4 路线 | ❌ 只能换 Blackwell 卡（Basalt）|
+| “CPU 满载”的误会 | prefill 开头 1–2 秒 CPU 91% 是瞬时峰；decode 全程仅 5–15%（4 个 pool worker）|
+| Strata 服务偶尔掉 | 后台 launch 任务结束后 18301 偶尔 000（多次见到），重跑脚本即可；换配置前先 `launch --stop` |
+
+### 4.3 质量：两种量化没差（我们自己的 14 题）
+
+网络上有文章说 “GSQ RCO IQ3_XXS 20 题只有 13/20，掉到 Q3 水平”——我们拿手上的两个模型
+（同一台机、同一提醒词、thinking high、隐藏单测）复测了：
+
+| 题组 | GSQ-RCO-IQ3_XXS | UD-IQ4_XS |
+|---|---|---|
+| 简单 8 题（回文/two sum/合并区间/Kadane/LRU/中位数/编辑距离/拓扑排序）| 8/8 | 8/8 |
+| 难题 6 题（正则匹配/N 皇后计数/接雨水/通配符匹配/最长有效括号/最小覆盖子串）| **6/6** | 5/6（regex 挂 1 个）|
+| 合计 14 | **14/14** | 13/14 |
+
+**至少在 14 题上没看到 IQ3_XXS 退化，甚至略好于 IQ4_XS**；文章那个 20 题的结论没能复现
+（样本小、无口径，不奉为定论）。
+
+### 4.4 能力相当于 DeepSeek-V4.1-Flash 的多少？
+
+| 指标 | Qwen4-35B-A3B | DeepSeek V4.1 Flash | 占比 |
+|---|---|---|---|
+| **AA Intelligence Index v5.0.2**（xhigh vs max）| 25 | 32 | **78%** |
+| **LiveBench 2.0 Overall** | 57.4 | 70.2 | **82%** |
+| ├ Coding | 53.1 | 67.3 | 79% |
+| ├ Reasoning | 75.8 | 91.1 | 83% |
+| ├ Data / Research / Design | 74.2 / 77.5 / 73.2 | 79.4 / 82.4 / 77.3 | 93% / 94% / 95% |
+| ├ Browser Use | 49.9 | 70.8 | 70% |
+| └ Long Agentic | 24.7 | 45.8 | **54%** |
+| 厂商侧 DeepSWE / NL2Repo / Terminal-Bench 4.1 | 61.8 / 51.7 / 21.2 | 77.0 / 68.2 / 42.3 | 80% / 76% / 50% |
+
+**综合 ~78–82%**；日常中文/写作/单轮代码 ~80–95%，长链 Agent / 终端操作 ~50%。
+（此为原版 BF16 分数；本地 IQ3_XXS 按 GSQ 官方 99.6% 保留、我们 14 题 14/14 → 再扣 ~1% 以内。）
+
+---
+
+## 5. 模型对应
+
+| 代号 | 文件（`C:\AI\Model\` 下）| 大小 | 主要用途 |
+|---|---|---|---|
+| **GSQ-RCO-IQ3_XXS** | `IQ3_XXS\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf`（15.5 GB）+ `...-00002-of-00002.gguf`（11.5 GB）+ `Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf`（21.8 GB，PLE 分片）+ `mmproj-BF16.gguf`（0.9 GB）| 目录 47 GB | **Strata 最优**（196.6）；KVMem 对照 |
+| **UD-IQ4_XS** | `IQ4_XS\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`（20.5 GB）+ `...-00002-of-00002.gguf`（11.5 GB）| 目录 30 GB | Strata 次选（174.3）；KVMem 对照 |
+
+Strata 侧模型名字段：`gsq-rco-iq3_xxs` / `ud-iq4_xs`，`--family qwen4-35b-a3b`。
+KVMem 侧用 `KVMEM_MODEL` 环境变量指到 `-00001-of-00002.gguf`。
+
+---
+
+## 6. 复测方法
+
+```bash
+# Strata（本地 18301，无 key）
+python tests/bench_4combos.py 18301 "Strata+IQ3_XXS"
+
+# KVMem（本地 18200，脚本自动读 C:\AI\api.key 里的 key）
+python tests/bench_4combos.py 18200 "KVMem+IQ3_XXS"
+```
+
+- 三组 prompt：`numbers`（1..120 数字，200 tok）、`context16k`（16,558 tok 中文填充 + 一句总结，200 tok）、
+  `code`（C++20 SPSC ring buffer + 内存序解释，400 tok）。
+- 输出 `timings.predicted_per_second`（decode）与 `prompt_n / prompt_per_second`（prefill）。
+- 短文本/代码：3 轮 64 tok 预热 → 5 轮取中位 & 最高；16K：1 轮预热 → 2 轮。
+- 同一请求连发会命中会话缓存（`prompt_n=4`），prefill 数不可比——只有 KVMem 的 16K 冷 prefill（833/690）是冷的。
+- 噪声：同一配置跨时段可差 ±5–10%，**别跨天比**；只认真前先预热（前 2 轮常 66–87，第 3 轮起稳）。

@@ -175,6 +175,29 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 代价是 Top-1 一致率 91.8% vs 93.2%（-1.4%）。
 
 ---
+
+## 双引擎 × 两模型：4 种搭配（2026-12-17 更新）
+
+除了 KVMem，现在也能用 **Strata 0.2.33** 跑同一个 Qwen4-35B-A3B；两个模型（3.25 bpw 的
+`GSQ-RCO-IQ3_XXS` 和 4.5 bpw 的 `UD-IQ4_XS`）各配两引擎 = **4 种搭配**，脚本在 [`bat/`](bat/)。
+实测（RTX 3060 12GB / 32GB，温度 0，`tests/bench_4combos.py`）：
+
+| 搭配 | 短文本 numbers | 16K 上下文 decode | 写代码 code | 是否最优 |
+|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS** | **196.6 / 197.7** | **104.7–111.2** | **113.3 / 123.3** | ✅ 逐项调过 |
+| Strata + UD-IQ4_XS | 174.3 / 179.7 | 85.0–95.9 | 100.0 / 108.2 | 🟡 借用参数 |
+| KVMem + GSQ-RCO-IQ3_XXS | 106.6 / 109.6 | 51.4–59.2 | 84.6 / 89.0 | 🟡 沿用 |
+| KVMem + UD-IQ4_XS | 85.5 / 101.0 | 47.5–62.9 | 68.7 / 74.5 | 🟡 借用参数 |
+
+**Strata 最优配置**（`bat/Strata-IQ3XXS-18301.bat`）：control 0.2.33 + q4-lite 引擎 **pin 0.1.81**
+（0.2.33 自带的 0.1.83 有 −14% 回归）+ `--drafting dflash2 --set pool-workers=4 --kv q4_0
+--set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）。
+
+详细参数解释、怎么 pin 引擎、踩坑记录（`--kv nvfp4` / Basalt 3060 不可用、`no-pool`、`tune`、
+`kv-resident`、pool-workers 1–11 扫描…）、两模型对应与质量/能力对比（≈ DeepSeek-V4.1-Flash 的
+78–82%）见 **[`docs/STRATA.md`](docs/STRATA.md)**。
+
+---
 ## 实测数据（RTX 3060 12GB / 32GB DDR4-2667）
 
 ### 推荐配置 `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
@@ -418,20 +441,23 @@ curl -s -H "Authorization: Bearer <密钥>" http://127.0.0.1:18200/props
 ```
 kvmem_start.py            启动器本体
 start-example.bat         双击即用的 .bat 示例
+bat/                      四搭配最终最优解脚本（Strata×2 + KVMem×2，2026-12-17）
+docs/STRATA.md            第二引擎 Strata：4 搭配表、参数解释、踩坑记录、模型对应
 scripts/bootstrap.py      下载 + 校验 + 解压 + 生成密钥（断点续传）
 manifest/restore.json     机器可读清单：URL、字节数、SHA-256、参数、验收项、已知坑
-tests/                    5 个只读探针（见下）
+tests/                    6 个只读探针（见下，新增 bench_4combos.py）
 REPRODUCE.md              逐步复原手册（中英对照）
 PATCH.md                  唯一必需的上游补丁，带上下文
 THIRD-PARTY.md            未随仓库分发内容的来源与许可
 ```
 
-5 个探针，均只读、可反复跑：
+6 个探针，均只读、可反复跑：
 
 | 脚本 | 验证什么 |
 |---|---|
 | `tests/quick_bench.py` | 稳态 decode 速度（前 6 轮预热丢弃）|
 | `tests/bench_mtp.py` | 投机解码是否真的生效（每步产出 token 数）|
+| `tests/bench_4combos.py` | 四搭配横向：numbers / 16K 上下文 / code 三项 decode+prefill；`python tests/bench_4combos.py <port> "<label>"` |
 | `tests/probe_vision.py` | 多模态请求的 content 结构要求 |
 | `tests/long_prompt_test.py` | 远超 40960 token 的输入能否完整接收 |
 | `tests/full_check.py` | 13 项回归：health、models、流式、看图、tools、三档 effort、401、400、stop 序列 |
