@@ -1,6 +1,8 @@
+import glob
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 import uuid
 
@@ -17,27 +19,71 @@ USR = ("Write a lock-free single-producer single-consumer ring buffer in C++20 w
 SEG = "第 %d 段：这一段是用于填充上下文长度的技术说明，讨论内存带宽、专家缓存命中率与 KV 压缩之间的权衡。"
 CTX_BODY = "\n".join(SEG % i for i in range(520))
 
-KEY = ""
-if PORT == "18200":
+
+def _keys():
+    """Candidate API keys for this port (both engines run 'lan' -> key required)."""
+    out = []
+    if PORT == "18200":
+        env = os.environ.get("KVMEM_API_KEY", "").strip()
+        if env:
+            out.append(env)
+        try:
+            out.append(open(os.path.join("C:/AI", "api.key"), encoding="utf-8").read().strip())
+        except OSError:
+            pass
+    if PORT == "18301":
+        env = os.environ.get("STRATA_API_KEY", "").strip()
+        if env:
+            out.append(env)
+        base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Strata", "launch")
+        for p in glob.glob(os.path.join(base, "*.json")):
+            try:
+                k = json.load(open(p, encoding="utf-8")).get("api_key")
+                if isinstance(k, str) and k:
+                    out.append(k)
+            except Exception:
+                pass
+    return list(dict.fromkeys(k for k in out if k))
+
+
+KEYS = _keys()
+_used = {"k": None}
+
+
+def _req(path, data=None, key=None):
+    hdrs = {"Content-Type": "application/json"} if data is not None else {}
+    if key:
+        hdrs["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(BASE + path, data=data, headers=hdrs)
+    with urllib.request.urlopen(req, timeout=1800) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def call(path, data=None):
     try:
-        KEY = open(os.path.join("C:/AI", "api.key"), encoding="utf-8").read().strip()
-    except OSError:
-        pass
-_h = {"Authorization": "Bearer " + KEY} if KEY else {}
-ms = json.loads(urllib.request.urlopen(urllib.request.Request(BASE + "/models", headers=_h), timeout=10).read())
+        return _req(path, data, _used["k"])
+    except urllib.error.HTTPError as e:
+        if e.code != 401:
+            raise
+    for k in KEYS:
+        try:
+            r = _req(path, data, k)
+            _used["k"] = k
+            return r
+        except urllib.error.HTTPError as e:
+            if e.code != 401:
+                raise
+    raise SystemExit("401 Unauthorized: no working API key found for port %s" % PORT)
+
+
+ms = call("/models")
 MODEL = ms["data"][0]["id"]
 
 
 def ask(messages, n):
     payload = {"model": MODEL, "messages": messages, "max_tokens": n,
                "stream": False, "temperature": 0}
-    body = json.dumps(payload).encode()
-    hdrs = {"Content-Type": "application/json"}
-    if PORT == "18200":
-        hdrs["Authorization"] = "Bearer " + KEY
-    req = urllib.request.Request(BASE + "/chat/completions", data=body, headers=hdrs)
-    with urllib.request.urlopen(req, timeout=1800) as r:
-        d = json.loads(r.read().decode("utf-8", "replace"))
+    d = call("/chat/completions", json.dumps(payload).encode())
     return d.get("timings") or {}
 
 

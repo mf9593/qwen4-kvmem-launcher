@@ -168,7 +168,8 @@ The same Qwen4-35B-A3B also runs on **Strata 0.2.33** (upstream sibling of KVMem
 Strata best flags (`bat/Strata-IQ3XXS-18301.bat`): control 0.2.33 + **pin q4-lite engine 0.1.81**
 (0.1.83 regressed −14%) + `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048
 --set vram-reserve-mib=200` (expert-cache slots 5695→6452). IQ4_XS uses the same set with
-`vram-reserve-mib=64` (own sweep).
+`vram-reserve-mib=64` (own sweep). All four bats use `lan` (0.0.0.0, LAN-reachable) → an API key
+is required: Strata's key is auto-generated (`strata launch --show-key`), KVMem's lives in `C:\AI\api.key`.
 
 Full flag-by-flag notes, pitfalls (`--kv nvfp4`, Basalt/STQ needs Blackwell, `no-pool`, `tune`,
 `kv-resident`, pool-workers sweep 1–11 …), model mapping, quality and capability vs

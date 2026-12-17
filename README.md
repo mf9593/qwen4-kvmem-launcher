@@ -192,7 +192,8 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 **Strata 最优配置**（`bat/Strata-IQ3XXS-18301.bat`）：control 0.2.33 + q4-lite 引擎 **pin 0.1.81**
 （0.2.33 自带的 0.1.83 有 −14% 回归）+ `--drafting dflash2 --set pool-workers=4 --kv q4_0
 --set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）；IQ4_XS 同套只把
-reserve 改 **64**（单独扫出来的更优点）。
+reserve 改 **64**（单独扫出来的更优点）。四个 bat 都用 `lan`（0.0.0.0，局域网可连）→ 要 API key：
+Strata 的 key 自动生成、`strata launch --show-key` 看；KVMem 的在 `C:\AI\api.key`。
 
 详细参数解释、怎么 pin 引擎、踩坑记录（`--kv nvfp4` / Basalt 3060 不可用、`no-pool`、`tune`、
 `kv-resident`、pool-workers 1–11 扫描…）、两模型对应与质量/能力对比（≈ DeepSeek-V4.1-Flash 的
