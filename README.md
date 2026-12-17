@@ -182,16 +182,17 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 `GSQ-RCO-IQ3_XXS` 和 4.5 bpw 的 `UD-IQ4_XS`）各配两引擎 = **4 种搭配**，脚本在 [`bat/`](bat/)。
 实测（RTX 3060 12GB / 32GB，温度 0，`tests/bench_4combos.py`）：
 
-| 搭配 | 短文本 numbers | 16K 上下文 decode | 写代码 code | 是否最优 |
-|---|---|---|---|---|
-| **Strata + GSQ-RCO-IQ3_XXS** | **196.6 / 197.7** | **104.7–111.2** | **113.3 / 123.3** | ✅ 逐项调过 |
-| Strata + UD-IQ4_XS | 174.3 / 179.7 | 85.0–95.9 | 100.0 / 108.2 | 🟡 借用参数 |
-| KVMem + GSQ-RCO-IQ3_XXS | 106.6 / 109.6 | 51.4–59.2 | 84.6 / 89.0 | 🟡 沿用 |
-| KVMem + UD-IQ4_XS | 85.5 / 101.0 | 47.5–62.9 | 68.7 / 74.5 | 🟡 借用参数 |
+| 搭配（最终配置） | 短文本 numbers | **16K 冷 prefill** | 16K decode 冷→暖 | 写代码 code | 状态 |
+|---|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS**（reserve 200）| **196.2 / 198.2** | **1279 tok/s** | **106.2→118.2** | **116.5 / 125.4** | ✅ 逐项调过 |
+| Strata + UD-IQ4_XS（reserve 64）| 179.3 / 183.5 | 1163 tok/s | 67.6→95.1 | 95.5 / 104.3 | ✅ 补调 |
+| KVMem + GSQ-RCO-IQ3_XXS（defer 4）| 106.9 / 112.1 | 815 tok/s | 65.3→77.8 | 84.0 / 85.9 | ✅ defer 复测 |
+| KVMem + UD-IQ4_XS（defer 4）| 90.1 / 99.4 | 648 tok/s | 25.3→58.1 | 63.3 / 79.8 | ✅ defer 复测 |
 
 **Strata 最优配置**（`bat/Strata-IQ3XXS-18301.bat`）：control 0.2.33 + q4-lite 引擎 **pin 0.1.81**
 （0.2.33 自带的 0.1.83 有 −14% 回归）+ `--drafting dflash2 --set pool-workers=4 --kv q4_0
---set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）。
+--set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）；IQ4_XS 同套只把
+reserve 改 **64**（单独扫出来的更优点）。
 
 详细参数解释、怎么 pin 引擎、踩坑记录（`--kv nvfp4` / Basalt 3060 不可用、`no-pool`、`tune`、
 `kv-resident`、pool-workers 1–11 扫描…）、两模型对应与质量/能力对比（≈ DeepSeek-V4.1-Flash 的

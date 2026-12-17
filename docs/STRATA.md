@@ -8,26 +8,32 @@
 
 ---
 
-## 1. 4 种搭配实测总表（2026-12-17，同一台机器，同一天）
+## 1. 4 种搭配实测总表（2026-12-17 复测，含 16K 冷 prefill）
 
-脚本：`tests/bench_4combos.py`。温度 0；短文本和写代码 3 轮 64 tok 预热 + 5 轮中位/最高；
-16K 上下文为 520 段中文填充（16,558 token），预热 1 次后取 2 次。
+脚本：`tests/bench_4combos.py`（第 3 参数可选 `numbers` / `context16k` / `code`）。温度 0；
+短文本和写代码 3 轮 64 tok 预热 + 5 轮取中位/最高。
 
-| 搭配 | 短文本 numbers 200 tok | **16K 上下文 decode** | 16K 冷 prefill | 写代码 code 400 tok |
+16K 上下文：520 段中文填充，**每次加唯一随机前缀**（`【编号 xxxxxxxx】`）→ 保证首次调用是**冷 prefill**；
+**COLD** 为首调（`prompt_n≈16,570`），**WARM** 为紧接的二次调用（`prompt_n=4`，命会话缓存）。
+
+| 搭配（最终配置）| 短文本 numbers | **16K 冷 prefill** | 16K decode 冷→暖 | 写代码 code |
 |---|---|---|---|---|
-| **Strata + GSQ-RCO-IQ3_XXS** | **196.6 中位 / 197.7 最高** | **104.7–111.2** | 缓存命中（prompt_n=4）| **113.3 / 123.3** |
-| Strata + UD-IQ4_XS | 174.3 / 179.7 | 85.0–95.9 | 缓存命中 | 100.0 / 108.2 |
-| KVMem + GSQ-RCO-IQ3_XXS | 106.6 / 109.6 | 51.4–59.2 | **833 tok/s** | 84.6 / 89.0 |
-| KVMem + UD-IQ4_XS | 85.5 / 101.0 | 47.5–62.9 | **690 tok/s** | 68.7 / 74.5 |
+| **Strata + GSQ-RCO-IQ3_XXS**（reserve 200）| **196.2 / 198.2** | **1279 tok/s** | **106.2 → 118.2** | **116.5 / 125.4** |
+| Strata + UD-IQ4_XS（reserve 64）| 179.3 / 183.5 | 1163 tok/s | 67.6 → 95.1 | 95.5 / 104.3 |
+| KVMem + GSQ-RCO-IQ3_XXS（defer 4）| 106.9 / 112.1 | 815 tok/s | 65.3 → 77.8 | 84.0 / 85.9 |
+| KVMem + UD-IQ4_XS（defer 4）| 90.1 / 99.4 | 648 tok/s | 25.3 → 58.1 | 63.3 / 79.8 |
 
-**结论：Strata + GSQ-RCO-IQ3_XXS 三项全胜，是唯一“逐项调过”的最优解。**
+**结论：Strata + GSQ-RCO-IQ3_XXS 三项全胜；四种搭配现在都补过了各自的调优/复测（见 §3.1）。**
 
-| 搭配 | 是否最优 | 说明 |
+| 搭配 | 是否最优 | 调过什么 |
 |---|---|---|
 | Strata + GSQ-RCO-IQ3_XXS | ✅ 是 | DFlash2 / 引擎 pin 0.1.81 / pool-workers=4 / kv q4_0 / prefill 2048 / vram-reserve 200 逐项扫出 |
-| Strata + UD-IQ4_XS | 🟡 借用 | 原样套 IQ3_XXS 的最优参数；没单独为 IQ4_XS 扫参（专家更占显存）|
-| KVMem + GSQ-RCO-IQ3_XXS | 🟡 基本是 | 沿用 README 调过的 KVMem 参数（headroom hmib=1024 / defer=4 / pool=196608）|
-| KVMem + UD-IQ4_XS | 🟡 借用 | 同一组 KVMem 参数，没单独扫 |
+| Strata + UD-IQ4_XS | ✅ 补调后 | 只改 `vram-reserve-mib=64` 更优（借用 176.3 → 179.3；单测 182.8）；`kv q4_0` 无影响；pw 3≈4 |
+| KVMem + GSQ-RCO-IQ3_XXS | ✅ 复测 | defer 轴复测 2/4/6 → **4 最优**（106.9 / 96.3 / 95.0）；hmib 已是上限 1024 |
+| KVMem + UD-IQ4_XS | ✅ 复测 | defer 4 vs 6 → **4 最优**（90.1 vs 85.8）；同一组 KVMem 参数成立 |
+
+> 与上一版相比：旧表的 16K 列是**暖**值（命了会话缓存 `prompt_n=4`）；本表用随机前缀重测出**冷 prefill**，
+> 其余三项也一并重测（同日内 ±5–10% 属噪声）。KVMem 16K prefill 旧记 833/690 → 今日 815/648，同量级。
 
 **KVMem 在这个口径下两项都不如 Strata**；它的价值是 200K 上下文的天然窗口（Strata 0.2.33 的
 `--context` 最高 256k，默认我们用 128k）和看图画图等原有特性，不再是“高吞吐”路线。
@@ -62,7 +68,8 @@ call bin\strata.cmd launch --model-path "C:\AI\Model\IQ3_XXS" --model gsq-rco-iq
   --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200
 ```
 
-IQ4_XS 只换 `--model-path "C:\AI\Model\IQ4_XS" --model UD-IQ4_XS`。
+IQ4_XS 只换 `--model-path "C:\AI\Model\IQ4_XS" --model UD-IQ4_XS`，并把 `--set vram-reserve-mib=200`
+改成 **`--set vram-reserve-mib=64`**（IQ4_XS 单独扫出来的更优点；其余不变）。
 
 **前置（关键 4 件，缺一不可）**：
 
@@ -129,6 +136,29 @@ KVMem 是 LAN 模式，调 `/v1/*` 要带 `Authorization: Bearer <C:\AI\api.key>
   存了 preset `IQ3_XXS 128K – Full speed`；`Learn which experts to keep` 这台**不适用**
   （`this PC does not match: resident ram`）。不值得再跑。
 - `--context 128k`：256k 也能起（配 `--kv-resident 20480` 时 `max_model_len 262144`），速度不变；日常用 128k。
+
+### 3.1 其余三种搭配的补调/复测（2026-12-17 晚）
+
+**Strata + UD-IQ4_XS**（原“借用”→ 补扫；其余同 IQ3 参数）：
+
+| 变体 | numbers 中位/最高 | 结论 |
+|---|---|---|
+| 借用：reserve 200、kv q4_0、pw4 | 176.3 / 181.5 | 基线 |
+| **V1：reserve 64、kv q4_0、pw4** | **182.8 / 184.1** | ✅ 更优，**定稿用它** |
+| V2：reserve 200、kv int8（去 q4_0）、pw4 | 176.5 / 181.2 | kv 无影响 |
+| V3：reserve 64、kv q4_0、pw3 | 182.3 / 185.7 | pw3≈pw4（噪声内）|
+
+定稿 reserve 64 后全量复测：numbers 179.3/183.5、16K 冷 prefill 1163 tok/s、16K decode 67.6（暖 95.1）、
+code 95.5/104.3；与“借用”的全量（176.3 / 72.5 / 99.7）同档，numbers 略高（+1.7%）。→ 标 ✅ 已单独调过。
+
+**KVMem + GSQ-RCO-IQ3_XXS / UD-IQ4_XS**（沿用配置复测 defer 轴；`hmib` 已是上限 1024 无可再扫）：
+
+| 模型（numbers 中位/最高）| defer=2 | **defer=4** | defer=6 | 结论 |
+|---|---|---|---|---|
+| IQ3_XXS | 95.0 / 110.4 | **106.9 / 112.1** | 96.3 / 104.8 | **4 最优** |
+| IQ4_XS | — | **90.1 / 99.4** | 85.8 / 100.2 | **4 最优** |
+
+→ 两组 KVMem 沿用参数（`hmib=1024 defer=4 pool=196608 sess=1 ctx=200704`）在这两个模型上均成立，不换。
 
 ---
 
@@ -222,9 +252,10 @@ python tests/bench_4combos.py 18301 "Strata+IQ3_XXS"
 python tests/bench_4combos.py 18200 "KVMem+IQ3_XXS"
 ```
 
-- 三组 prompt：`numbers`（1..120 数字，200 tok）、`context16k`（16,558 tok 中文填充 + 一句总结，200 tok）、
-  `code`（C++20 SPSC ring buffer + 内存序解释，400 tok）。
-- 输出 `timings.predicted_per_second`（decode）与 `prompt_n / prompt_per_second`（prefill）。
-- 短文本/代码：3 轮 64 tok 预热 → 5 轮取中位 & 最高；16K：1 轮预热 → 2 轮。
-- 同一请求连发会命中会话缓存（`prompt_n=4`），prefill 数不可比——只有 KVMem 的 16K 冷 prefill（833/690）是冷的。
-- 噪声：同一配置跨时段可差 ±5–10%，**别跨天比**；只认真前先预热（前 2 轮常 66–87，第 3 轮起稳）。
+- 三组 prompt：`numbers`（1..120 数字，200 tok）、`context16k`（520 段中文填充 ≈16,570 tok + 一句总结，200 tok）、
+  `code`（C++20 SPSC ring buffer + 内存序解释，400 tok）。第 3 参数可选子集：`numbers` / `context16k` / `code`（如 `numbers`）。
+- **16K 冷 prefill**：每次给填充文本加唯一随机前缀 `【编号 xxxxxxxx】\n` → 必然 cold；
+  COLD 读 `timings.prompt_n`（应≈16,570）与 `prompt_per_second`；紧接着同文本再发一次记 WARM
+  （Strata 命中会话缓存 `prompt_n=4`；KVMem 的 WARM `prompt_n` 仍 16,568 但 decode 65.3→77.8）。
+- 短文本/代码：3 轮 64 tok 预热 → 5 轮取中位 & 最高。
+- 噪声：同一配置跨时段可差 ±5–10%，**别跨天比**；预热前 2 轮常 66–87，第 3 轮起稳。

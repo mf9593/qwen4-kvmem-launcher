@@ -158,16 +158,17 @@ The same Qwen4-35B-A3B also runs on **Strata 0.2.33** (upstream sibling of KVMem
 (`GSQ-RCO-IQ3_XXS` 3.25 bpw and `UD-IQ4_XS` 4.5 bpw) × two engines = 4 combos, launchers in
 [`bat/`](bat/). Measured on RTX 3060 12 GB / 32 GB, temperature 0, `tests/bench_4combos.py`:
 
-| Combo | short `numbers` | 16K-context decode | `code` | tuned? |
-|---|---|---|---|---|
-| **Strata + GSQ-RCO-IQ3_XXS** | **196.6 / 197.7** | **104.7–111.2** | **113.3 / 123.3** | ✅ |
-| Strata + UD-IQ4_XS | 174.3 / 179.7 | 85.0–95.9 | 100.0 / 108.2 | 🟡 borrowed flags |
-| KVMem + GSQ-RCO-IQ3_XXS | 106.6 / 109.6 | 51.4–59.2 | 84.6 / 89.0 | 🟡 |
-| KVMem + UD-IQ4_XS | 85.5 / 101.0 | 47.5–62.9 | 68.7 / 74.5 | 🟡 borrowed flags |
+| Combo (final config) | short `numbers` | **16K cold prefill** | 16K decode cold→warm | `code` | state |
+|---|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS** (reserve 200) | **196.2 / 198.2** | **1279 tok/s** | **106.2→118.2** | **116.5 / 125.4** | ✅ tuned |
+| Strata + UD-IQ4_XS (reserve 64) | 179.3 / 183.5 | 1163 tok/s | 67.6→95.1 | 95.5 / 104.3 | ✅ tuned |
+| KVMem + GSQ-RCO-IQ3_XXS (defer 4) | 106.9 / 112.1 | 815 tok/s | 65.3→77.8 | 84.0 / 85.9 | ✅ defer re-checked |
+| KVMem + UD-IQ4_XS (defer 4) | 90.1 / 99.4 | 648 tok/s | 25.3→58.1 | 63.3 / 79.8 | ✅ defer re-checked |
 
 Strata best flags (`bat/Strata-IQ3XXS-18301.bat`): control 0.2.33 + **pin q4-lite engine 0.1.81**
 (0.1.83 regressed −14%) + `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048
---set vram-reserve-mib=200` (expert-cache slots 5695→6452).
+--set vram-reserve-mib=200` (expert-cache slots 5695→6452). IQ4_XS uses the same set with
+`vram-reserve-mib=64` (own sweep).
 
 Full flag-by-flag notes, pitfalls (`--kv nvfp4`, Basalt/STQ needs Blackwell, `no-pool`, `tune`,
 `kv-resident`, pool-workers sweep 1–11 …), model mapping, quality and capability vs

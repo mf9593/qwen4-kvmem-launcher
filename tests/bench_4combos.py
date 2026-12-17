@@ -1,11 +1,12 @@
 import json
 import os
 import sys
-import time
 import urllib.request
+import uuid
 
 PORT = sys.argv[1] if len(sys.argv) > 1 else "18301"
 LABEL = sys.argv[2] if len(sys.argv) > 2 else ("port " + PORT)
+ONLY = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None  # e.g. numbers or numbers,code
 BASE = "http://127.0.0.1:%s/v1" % PORT
 
 NUM = "从 1 开始，每个数后面加一个逗号，连续输出到 120，不要任何解释、不要换行。"
@@ -14,7 +15,7 @@ USR = ("Write a lock-free single-producer single-consumer ring buffer in C++20 w
        "padding and acquire/release memory ordering, then trace why relaxed loads suffice for "
        "the producer's own tail index.")
 SEG = "第 %d 段：这一段是用于填充上下文长度的技术说明，讨论内存带宽、专家缓存命中率与 KV 压缩之间的权衡。"
-CTX_TEXT = "\n".join(SEG % i for i in range(520)) + "\n\n请用一句话总结上文主题。"
+CTX_BODY = "\n".join(SEG % i for i in range(520))
 
 KEY = ""
 if PORT == "18200":
@@ -54,9 +55,22 @@ def bench(name, msgs, n, warm=3, reps=5):
     return vals, t
 
 
+def want(name):
+    return ONLY is None or name in ONLY
+
+
 print("model:", MODEL, flush=True)
-bench("numbers", [{"role": "user", "content": NUM}], 200)
-_, tc = bench("context16k", [{"role": "user", "content": CTX_TEXT}], 200, warm=1, reps=2)
-print("[%s] context16k prompt_n=%s prefill %.0f tok/s" % (
-    LABEL, tc.get("prompt_n"), tc.get("prompt_per_second", 0)), flush=True)
-bench("code", [{"role": "system", "content": SYS}, {"role": "user", "content": USR}], 400)
+if want("numbers"):
+    bench("numbers", [{"role": "user", "content": NUM}], 200)
+if want("context16k"):
+    # unique prefix every run -> cold prompt (no conversation-cache hit)
+    ct = "【编号 %s】\n" % uuid.uuid4().hex[:8] + CTX_BODY + "\n\n请用一句话总结上文主题。"
+    tc = ask([{"role": "user", "content": ct}], 200)
+    print("[%s] context16k COLD prompt_n=%s prefill %.0f tok/s | decode %.1f tok/s" % (
+        LABEL, tc.get("prompt_n"), tc.get("prompt_per_second", 0),
+        tc.get("predicted_per_second", 0)), flush=True)
+    tw = ask([{"role": "user", "content": ct}], 200)
+    print("[%s] context16k WARM prompt_n=%s decode %.1f tok/s" % (
+        LABEL, tw.get("prompt_n"), tw.get("predicted_per_second", 0)), flush=True)
+if want("code"):
+    bench("code", [{"role": "system", "content": SYS}, {"role": "user", "content": USR}], 400)
