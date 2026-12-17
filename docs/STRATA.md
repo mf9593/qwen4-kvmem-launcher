@@ -47,6 +47,22 @@
 
 即 16K→128K decode 只掉 1.4%（KV 压缩 + KV streaming 99.9% 命中显存）。
 
+### 256K 上下文实测（2026-12-17 晚）
+
+用 `_bench_256k.py`（7,800 段填充 → `prompt_n`≈**256,330**，max_tokens 64 取 decode）四组各一次：
+
+| 搭配 | 256K prompt_n | prefill | decode |
+|---|---|---|---|
+| Strata + IQ3_XXS | 256,330 | **1138 tok/s** | **62 tok/s** |
+| Strata + IQ4_XS | 256,331 | 1021 tok/s | 42 tok/s |
+| KVMem + IQ3_XXS | 256,331 | 457 tok/s | 17 tok/s |
+| KVMem + IQ4_XS | 256,329 | 442 tok/s | 18 tok/s |
+
+- Strata 端 `--context 256k` 直接起（`max_model_len 262144`）；KVMem 端要临时 `ctx=262144 pool=261120`
+  （bat 默认 200704/196608，256K 只在本表测试用过；KV 预算 5.6 GB，32G 内存能扛）。
+- 256K 下 decode 相比 16K 暖值（§1 表右列）：Strata 118→62（−47%）、95→42；KVMem 78→17、58→18。
+- 长上下文里 Strata 的 prefill 仍是 KVMem 的 2.1–2.3 倍（1138 vs 457）。
+
 ---
 
 ## 2. 四种搭配的最优解脚本（`bat/`）
@@ -166,6 +182,28 @@ code 95.5/104.3；与“借用”的全量（176.3 / 72.5 / 99.7）同档，numb
 | IQ4_XS | — | **90.1 / 99.4** | 85.8 / 100.2 | **4 最优** |
 
 → 两组 KVMem 沿用参数（`hmib=1024 defer=4 pool=196608 sess=1 ctx=200704`）在这两个模型上均成立，不换。
+
+### 3.2 写代码为什么只有 ~116（到不了 190）—— 和 draft-conf 试验
+
+DFlash2 的每轮 verify 窗口 ≈37–39 ms（两种 prompt 一样），吞吐 = 每窗接受的 token / 窗时：
+
+| prompt | drafts 接受 | 实测 decode |
+|---|---|---|
+| numbers（1..120，重复度高）| 159/169 = **94%** | 196–202 tok/s |
+| code（C++ ring buffer，400 tok）| ~215–250 / 330–400 = **~65%** | 113–125 tok/s |
+
+→ **瓶颈是草稿接受率（内容属性）**，不是窗口或显存。窗口本身上限见 `--draft-cap`（Ampere 8.6 走的默认由
+`--spec` 决定，日志显示 up to 8 tokens），`--draft-conf` 默认 0.35（Ampere 8.6 专属默认）。
+试过 `--set draft-conf=0.2` / `0.5`（其余不变，numbers+code 各 5 轮）：
+
+| draft-conf | numbers 中位/最高 | code 中位/最高 |
+|---|---|---|
+| 默认 0.35 | 196.2 / 198.2 | 116.5 / 125.4 |
+| 0.2 | 187.0 / 193.1 | 116.4 / 120.0 |
+| 0.5 | 195.0 / 197.0 | 112.7 / 139.1 |
+
+→ 两个方向都无收益（code 峰值 139 是单次噪声）。**3060 12G 上 code 的现实上限 ~116–125 tok/s**，
+要到 190 得换卡；DPrompt 里如果有大量重复（suffix/lookup）才可能例外。
 
 ---
 
