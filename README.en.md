@@ -170,6 +170,8 @@ Strata best flags (`bat/Strata-IQ3XXS-18301.bat`): control 0.2.33 + **pin q4-lit
 --set vram-reserve-mib=200` (expert-cache slots 5695→6452). IQ4_XS uses the same set with
 `vram-reserve-mib=64` (own sweep). All four bats use `lan` (0.0.0.0, LAN-reachable) → an API key
 is required: Strata's key is auto-generated (`strata launch --show-key`), KVMem's lives in `C:\AI\api.key`.
+**Vision**: Strata bats now `--vision on` (12 GB cards use the CPU vision tower: no VRAM/speed cost;
+first image 4.6–5.5 s, follow-up 0.7–0.8 s); `mmproj-BF16.gguf` copied into `IQ4_XS`; KVMem `images on`.
 
 Full flag-by-flag notes, pitfalls (`--kv nvfp4`, Basalt/STQ needs Blackwell, `no-pool`, `tune`,
 `kv-resident`, pool-workers sweep 1–11 …), model mapping, quality and capability vs

@@ -194,6 +194,8 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 --set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）；IQ4_XS 同套只把
 reserve 改 **64**（单独扫出来的更优点）。四个 bat 都用 `lan`（0.0.0.0，局域网可连）→ 要 API key：
 Strata 的 key 自动生成、`strata launch --show-key` 看；KVMem 的在 `C:\AI\api.key`。
+**看图（vision）**：Strata 两个 bat 已开 `--vision on`（12GB 卡自动走 CPU 视觉塔，不占显存不减速；槽 6450；
+首图 4.6–5.5 s / 续问 0.7–0.8 s）；IQ4_XS 目录已补 `mmproj-BF16.gguf`；KVMem 两档 `images on`。详见 docs/STRATA.md。
 
 详细参数解释、怎么 pin 引擎、踩坑记录（`--kv nvfp4` / Basalt 3060 不可用、`no-pool`、`tune`、
 `kv-resident`、pool-workers 1–11 扫描…）、两模型对应与质量/能力对比（≈ DeepSeek-V4.1-Flash 的

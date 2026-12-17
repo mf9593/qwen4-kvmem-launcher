@@ -63,6 +63,30 @@
 - 256K 下 decode 相比 16K 暖值（§1 表右列）：Strata 118→62（−47%）、95→42；KVMem 78→17、58→18。
 - 长上下文里 Strata 的 prefill 仍是 KVMem 的 2.1–2.3 倍（1138 vs 457）。
 
+### 看图（vision）四搭配实测（2026-12-17 晚）
+
+之前 4 个搭配里有 3 个看不了图：Strata 两个 bat 是 `--vision off`（调优时为省显存），
+KVMem+IQ4_XS 是因为 `IQ4_XS` 目录没有 `mmproj-BF16.gguf`。补齐后 4 种都能看图：
+
+1. `IQ3_XXS\mmproj-BF16.gguf`（0.9 GB）拷一份到 `IQ4_XS\`（两模型同源，投影通用）。
+2. Strata bat `--vision off` → **`--vision on`**：12 GB 卡自动走 **CPU 视觉塔**
+   （日志 `strata-vision: own tower (qwen3vl_merger, 27 layers, width 1152) loaded in 1.5 s, on the CPU, 6 threads`），
+   **不占显存、不减速**：槽 6450 vs 6452；numbers 196.9/198.9 vs 196.2/198.2（想用 GPU 视觉塔用 `--vision gpu`）。
+3. KVMem 两 bat 参数未动（目录里有 mmproj 就 `images on`）。
+
+测试图 `_vis_test.png`（480×360：左上红块、右下绿块、中间点阵大字 “42”），问题「左/右颜色 + 中间数字」，temperature 0：
+
+| 搭配 | 首次（冷）| 第二次 | 回答 |
+|---|---|---|---|
+| **Strata + IQ3_XXS** `--vision on` | **4.6 s**（prompt 229 tok，生成 90.8 tok/s）| 0.7 s（缓存，121.9 tok/s）| 红/绿/42 ✅ |
+| Strata + IQ4_XS `--vision on` | 5.5 s（42.4 tok/s）| 0.8 s（83.0 tok/s）| 红/绿/**+2** ⚠️（把 4 看成 +）|
+| KVMem + IQ3_XXS | 9.6 s（47.3 tok/s）| 1.8 s（74.9 tok/s）| 红/绿/42 ✅ |
+| KVMem + IQ4_XS | 24.1 s（35.2 tok/s）| 3.0 s（73.1 tok/s）| 首次 红/绿/**2** ⚠️；续问 红/绿/42 ✅ |
+
+**结论**：4 种现在都能看图；**Strata 明显更快**（首图 4.6–5.5 s vs KVMem 9.6–24.1 s；续问 0.7–0.8 s vs 1.8–3.0 s）。
+颜色题全对；点阵数字 “42” 上 **IQ4_XS 两次都读错成 +2 / 2**，IQ3_XXS 两次全对 → **看图识字建议用 IQ3_XXS + Strata**。
+Strata 的 CPU 视觉塔零显存代价（槽 6452→6450、numbers 196.2→196.9 均噪声内），bat 已改 `--vision on`。
+
 ---
 
 ## 2. 四种搭配的最优解脚本（`bat/`）
@@ -79,7 +103,7 @@
 ```bat
 cd /d C:\AI\_strata\control183
 call bin\strata.cmd launch --model-path "C:\AI\Model\IQ3_XXS" --model gsq-rco-iq3_xxs ^
-  --family qwen4-35b-a3b --context 128k --vision off --tune skip --access lan ^
+  --family qwen4-35b-a3b --context 128k --vision on --tune skip --access lan ^
   --port 18301 --no-tui --yes --feed "C:\AI\_strata" ^
   --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200
 ```
