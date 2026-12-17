@@ -87,6 +87,10 @@ KVMem+IQ4_XS 是因为 `IQ4_XS` 目录没有 `mmproj-BF16.gguf`。补齐后 4 �
 颜色题全对；点阵数字 “42” 上 **IQ4_XS 两次都读错成 +2 / 2**，IQ3_XXS 两次全对 → **看图识字建议用 IQ3_XXS + Strata**。
 Strata 的 CPU 视觉塔零显存代价（槽 6452→6450、numbers 196.2→196.9 均噪声内），bat 已改 `--vision on`。
 
+> 补充：试 `--vision gpu`（强制 GPU 视觉塔）：0.1.81 Windows 包日志仍是 `strata-vision: own tower … on the CPU, 6 threads`，
+> 首图 4.6 s / 续问 0.8 s、槽 6450 全不变 → **这个包只有 CPU 视觉塔**（`--vision on` 的规则是 <24 GB 用 CPU reader，这里即使强指 gpu 也落 CPU）。
+> 另外 12G 卡的显存已用 11.1/12 GiB（6450 专家槽 + KV），也没有余量常驻 GPU 视觉塔（此前 KVMem 口径约 1.2 GiB）。
+
 ### 网友方案对照：`Sisyphbaous-DT-Project/qwen4-35b-a3b-8gb-vram-512k-146toks`（2026-12-17 晚）
 
 该仓（49★）在 **RTX 4070 Laptop 8GB + 32GB（WSL2 26GB）** 上自编译 Strata 0.1.73 + 4 个源码补丁
