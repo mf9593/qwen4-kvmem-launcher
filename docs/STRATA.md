@@ -87,6 +87,35 @@ KVMem+IQ4_XS 是因为 `IQ4_XS` 目录没有 `mmproj-BF16.gguf`。补齐后 4 �
 颜色题全对；点阵数字 “42” 上 **IQ4_XS 两次都读错成 +2 / 2**，IQ3_XXS 两次全对 → **看图识字建议用 IQ3_XXS + Strata**。
 Strata 的 CPU 视觉塔零显存代价（槽 6452→6450、numbers 196.2→196.9 均噪声内），bat 已改 `--vision on`。
 
+### 网友方案对照：`Sisyphbaous-DT-Project/qwen4-35b-a3b-8gb-vram-512k-146toks`（2026-12-17 晚）
+
+该仓（49★）在 **RTX 4070 Laptop 8GB + 32GB（WSL2 26GB）** 上自编译 Strata 0.1.73 + 4 个源码补丁
+（dflash2 PR / IQ2 down / dflash2 config / 512K optimization）+ 一组 `STRATA_*` env。核心：
+**K8V4 KV + 全专家内存池**（16.25 GiB 全进 RAM、10 GiB 锁页）+ 1100 显存热槽（8G；建议 12G 用 3000–3600）
++ `--kv-resident 20480` + 四核备料（`STRATA_STAGER_CPUS` 补丁）+ DFlash2 Q4 + 稳定性补丁；
+口径：512K 生成 51.0 / prefill 1208，16K 63 / 1519，峰值 146.4。
+
+我们（3060 12G + 32G Windows + 官方二进制 0.1.81）把能搬的都试了：
+
+| 网友的招式 | 我们的实测 | 结论 |
+|---|---|---|
+| `STRATA_PREFILL_LM_TOKENS=6144`（`--prefill 2048`）| 16K 冷 prefill 1293 vs 1279；256K prefill 1128 vs 1138；numbers 193.1 | 无变化（噪声内）|
+| `--kv k8v4` | numbers 185.5 / code 112.8（vs q4_0 的 196.2 / 116.5）；槽 6416 vs 6450 | 128K 内略慢，不换 |
+| `--draft-conf 0.55` | 0.5 已测：195.0 / 112.7；0.2：187.0 / 116.4 | 无收益 |
+| `STRATA_STAGER_CPUS` / 512K 等源码补丁 | 0.1.81 二进制 `STRATA_STAGER_CPUS` 0 命中，需源码重编译（Linux/WSL2）| 用不上 |
+| 全专家内存池（`--ram-keep-gib 2` + 16.25 GiB 池）| 我们的 IQ3_XXS 目录 47 GB（含 PLE 21.8 GB），32G Windows 装不下；此前 `--kv-resident 20480` 中性（193.8）| 不适用 |
+
+**顺带发现**：我们引擎 `--context` 接受任意 token 数 → **`--context 524288` 能直接起**（`max_model_len 524288`），
+不需要他们的 512K 补丁。实测（`_bench_256k.py` 15,600 段 → prompt_n **519,330**）：
+
+| | prompt_n | prefill | decode | wall（64 tok）|
+|---|---|---|---|---|
+| **Strata + IQ3_XXS @512K** | 519,330 | **965 tok/s** | **49 tok/s** | 539.8 s |
+
+对比其 4070 Laptop 8G 口径（512K：51.0 / 1208）：**decode 相当（49 vs 51），prefill 低 ~20%（965 vs 1208）**。
+→ 「512K 日用档」我们这边也能做到且不用换引擎；日常 128K 主档的 16K/256K decode（106–118 / 62）
+仍高于他们同档数字（16K 63 / 256K 57.6；口径不同——他们 1,024-token 生成、我们 200）。
+
 ---
 
 ## 2. 四种搭配的最优解脚本（`bat/`）
