@@ -137,8 +137,16 @@ Windows 端的 `qwen4-start.cmd` 其实是 `wsl.exe` 调 WSL2 里的 Linux 引�
 |---|---|---|
 | Strata + IQ3_XXS | `bat/512K-Strata-IQ3_XXS.bat` | 18301 |
 | Strata + IQ4_XS | `bat/512K-Strata-IQ4_XS.bat` | 18301 |
+| Strata + IQ3_XXS（256K 备份）| `bat/256K-Strata-IQ3_XXS.bat` | 18301 |
 | KVMem + IQ3_XXS | `bat/196K-KVMem-IQ3_XXS.bat` | 18200 |
 | KVMem + IQ4_XS | `bat/196K-KVMem-IQ4_XS.bat` | 18200 |
+
+**启动后的 token 计数监控**：3 个 Strata bat 在 `launch` 成功返回后，会自动读 key（`strata launch --show-key`）
+并运行 `strata monitor --url http://127.0.0.1:18301 --credential-env STRATA_API_KEY`
+（Overview / Requests：请求数、每条 in/out token 计数、tok/s、显存；按 `q` 退出监控，服务继续在后台跑）。
+KVMem 两个 bat 前台跑，窗口里直接逐条打印 `[strata] answering: N of max M tokens, X tok/s` / `done: N tokens in T s`。
+KVMem bat 的 python 解析与旧版 `启动Qwen4_KVMem.bat` 一致（优先 `%KVMEM_ROOT%\runtime\python\python.exe`，
+退回 `C:\KVMem\kvmem-v0.20.poly1\runtime\python\python.exe`，再退回 PATH 的 `python`）。
 
 ### 2.1 Strata 最优命令（IQ3_XXS）
 
