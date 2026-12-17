@@ -165,11 +165,11 @@ The same Qwen4-35B-A3B also runs on **Strata 0.2.33** (upstream sibling of KVMem
 | KVMem + GSQ-RCO-IQ3_XXS (defer 4) | 106.9 / 112.1 | 815 tok/s | 65.3→77.8 | 84.0 / 85.9 | ✅ defer re-checked |
 | KVMem + UD-IQ4_XS (defer 4) | 90.1 / 99.4 | 648 tok/s | 25.3→58.1 | 63.3 / 79.8 | ✅ defer re-checked |
 
-Strata best flags (`bat/Strata-IQ3XXS-18301.bat`): control 0.2.33 + **pin q4-lite engine 0.1.81**
+Strata best flags (`bat/512K-Strata-IQ3_XXS.bat`): control 0.2.33 + **pin q4-lite engine 0.1.81**
 (0.1.83 regressed −14%) + `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048
 --set vram-reserve-mib=200` (expert-cache slots 5695→6452). IQ4_XS uses the same set with
 `vram-reserve-mib=64` (own sweep). Both Strata bats now run `--context 524288` (**512K**, 5929 slots,
-numbers 195.8 / code 114.8 ≈ 128K level); a **256K backup** script is `bat/Strata-IQ3XXS-256k-18301.bat`.
+numbers 195.8 / code 114.8 ≈ 128K level); a **256K backup** script is `bat/256K-Strata-IQ3_XXS.bat`.
 All bats use `lan` (0.0.0.0, LAN-reachable) → an API key
 is required: Strata's key is auto-generated (`strata launch --show-key`), KVMem's lives in `C:\AI\api.key`.
 **Vision**: Strata bats now `--vision on` (12 GB cards use the CPU vision tower: no VRAM/speed cost;
