@@ -25,6 +25,35 @@
 
 **结论：Strata + GSQ-RCO-IQ3_XXS 三项全胜；四种搭配现在都补过了各自的调优/复测（见 §3.1）。**
 
+### 默认思考与「有效正文出字率」实测（2026-12-18，对应「表显第一不等于有效产出」图）
+
+用 `tests/bench_think_effective.py` 在本地 18301（Strata 0.2.33 + IQ3_XXS 512K，RTX 3060 12G）流式实测：
+Qwen4-35B-A3B **默认开启思考**（返回 `reasoning_content` 与 `usage.completion_tokens_details.reasoning_tokens`）；
+`chat_template_kwargs: {"enable_thinking": false}` 可完全关闭（reasoning_tokens=0）。
+有效正文出字率 = 正文 tokens / 总耗时（含 prefill 与思考等待）；表显 = `timings.predicted_per_second`（decode）。
+
+| 场景 | 默认思考：表显 / 首正文等待 / 正文:思考 tokens / 有效正文率 / 落差 |
+|---|---|
+| 短问 HTTP（prompt 29）| 121.5 tok/s / 1.73 s / 44:172 / 21.2 tok/s / 5.7×（占表显 17%）|
+| 短问 9.11 vs 9.9（prompt 45）| 101.7 / 1.38 s / 55:88 / 31.8 / 3.2× |
+| 长思考数学题（prompt 67）| 148.1 / 5.85 s / 827:790 / 71.8 / 2.1× |
+| **16K 冷 prefill**（prompt 16,571）| 72.1 / **14.95 s** / 48:96 / **3.1** / **23.3×（占 4.3%）** |
+
+| 关思考（enable_thinking=false）| 表显 / 首正文等待 / 正文:思考 / 有效正文率 / 落差 |
+|---|---|
+| 短问 HTTP | 69.2 / 0.20 s / 39:0 / 51.6 / 1.3× |
+| 短问 9.11 vs 9.9 | 133.7 / 0.29 s / 53:0 / 78.7 / 1.7× |
+| 长思考数学题 | 158.3 / 0.44 s / 533:0 / 140.5 / 1.1× |
+| 16K 冷 prefill | 88.5 / 12.26 s / 53:0 / 4.1 / 21.4×（占 4.7%）|
+
+- 图里「26× 落差」（154.93 → 5.96）在本机 16K 冷 prefill 上同量级复现（72.1 → 3.1，23.3×）。
+- **但归因不是「默认思考」**：16K 冷 prefill 下关思考仍有 21.4×（4.7%），落差主要来自 **prefill 占掉 wall 时间**（16K 冷 12.3–13.6 s，占 15.5 s 总耗时的 ~87%）；思考只占少数。
+  短问题场景才是思考主导（HTTP：默认 5.7× → 关思考 1.3×；9.11：3.2× → 1.7×）。
+- 图里轨 A（Splash + Flash-Next）与轨 B（llama-server + Qwen4）同时换了模型+引擎，不是同模型对照；且 M5 Max 128G 的数字本机无法原样复现。
+- 本地内存账：Strata 4 进程 WorkingSet ≈ 8.3 GiB（strata 7.0 + vision 1.0 + serve 0.18 + control 0.07）+ 显存 11.1/12 GiB ≈ 19.4 GiB（对比图里 92.1 / 50.1 GiB，平台/量化/上下文不同不可横比）。
+- 用法建议：不需要思考时请求加 `chat_template_kwargs: {"enable_thinking": false}`；长上下文场景评估体验要看「首正文等待 + 有效正文出字率」，不能只看 decode tok/s。
+
+
 | 搭配 | 是否最优 | 调过什么 |
 |---|---|---|
 | Strata + GSQ-RCO-IQ3_XXS | ✅ 是 | DFlash2 / 引擎 pin 0.1.81 / pool-workers=4 / kv q4_0 / prefill 2048 / vram-reserve 200 逐项扫出 |
