@@ -138,11 +138,23 @@ Windows 端的 `qwen4-start.cmd` 其实是 `wsl.exe` 调 WSL2 里的 Linux 引�
 | Strata + IQ3_XXS | `bat/512K-Strata-IQ3_XXS.bat` | 18301 |
 | Strata + IQ4_XS | `bat/512K-Strata-IQ4_XS.bat` | 18301 |
 | Strata + IQ3_XXS（256K 备份）| `bat/256K-Strata-IQ3_XXS.bat` | 18301 |
-| KVMem + IQ3_XXS | `bat/196K-KVMem-IQ3_XXS.bat` | 18200 |
-| KVMem + IQ4_XS | `bat/196K-KVMem-IQ4_XS.bat` | 18200 |
+| KVMem + IQ3_XXS | `bat/196K-KVMem-IQ3_XXS.bat` | 18301 |
+| KVMem + IQ4_XS | `bat/196K-KVMem-IQ4_XS.bat` | 18301 |
 
-**启动后的 token 计数监控**：3 个 Strata bat 在 `launch` 成功返回后，会自动读 key（`strata launch --show-key`）
-并运行 `strata monitor --url http://127.0.0.1:18301 --credential-env STRATA_API_KEY`
+**统一地址与密钥（2026-12-18 起，5 个脚本一致）**：所有脚本都是 `http://127.0.0.1:18301/v1`
+（局域网 `http://192.168.1.129:18301/v1`），密钥统一读 `C:\AI\api.key`（`Authorization: Bearer <key>`）。
+Strata 侧 bat 用 `set /p STRATA_API_KEY=<C:\AI\api.key` + `--api-key-env STRATA_API_KEY`；
+KVMem 侧 bat 用 `set /p KVMEM_API_KEY=<C:\AI\api.key` + `set KVMEM_PORT=18301`（`kvmem_start.py` 支持 `KVMEM_PORT`，默认 18200 不变）。
+一次只跑一个引擎，换脚本前先 `strata launch --stop` / 关掉 KVMem 窗口。
+
+**中文信息面板（每个 bat 启动前打印）**：API 地址（本机+局域网）、网页界面、模型名称、模型文件、
+说明（引擎/参数/上下文/看图）、参考速度（短文本/写代码/16K 冷 prefill）、不同上下文实测速度（16K/256K/512K 或 196K）、
+实测看图耗时、API 密钥、请求头、curl 示例；启动成功后再打印 `[完成]` 并打开 `strata monitor`。
+
+**网页客户端**：不用另装桌面客户端，Strata 自带单页网页 UI `http://127.0.0.1:18301/`（Chat / Monitor / Settings，
+页面本身免 key，API `/v1/*` 仍要 Bearer key）。
+**启动后的 token 计数监控**：3 个 Strata bat 在 `launch` 成功返回后，直接用统一 key（`set /p STRATA_API_KEY=<C:\AI\api.key`）
+运行 `strata monitor --url http://127.0.0.1:18301 --credential-env STRATA_API_KEY`
 （Overview / Requests：请求数、每条 in/out token 计数、tok/s、显存；按 `q` 退出监控，服务继续在后台跑）。
 KVMem 两个 bat 前台跑，窗口里直接逐条打印 `[strata] answering: N of max M tokens, X tok/s` / `done: N tokens in T s`。
 KVMem bat 的 python 解析与旧版 `启动Qwen4_KVMem.bat` 一致（优先 `%KVMEM_ROOT%\runtime\python\python.exe`，
@@ -152,9 +164,10 @@ KVMem bat 的 python 解析与旧版 `启动Qwen4_KVMem.bat` 一致（优先 `%K
 
 ```bat
 cd /d C:\AI\_strata\control183
+set /p STRATA_API_KEY=<C:\AI\api.key
 call bin\strata.cmd launch --model-path "C:\AI\Model\IQ3_XXS" --model gsq-rco-iq3_xxs ^
   --family qwen4-35b-a3b --context 524288 --vision on --tune skip --access lan ^
-  --port 18301 --no-tui --yes --feed "C:\AI\_strata" ^
+  --api-key-env STRATA_API_KEY --port 18301 --no-tui --yes --feed "C:\AI\_strata" ^
   --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200
 ```
 
@@ -178,24 +191,25 @@ IQ4_XS 只换 `--model-path "C:\AI\Model\IQ4_XS" --model UD-IQ4_XS`，并把 `--
 启动约 60–64 秒就绪；日志里应有：
 `DFlash2 drafter on (... qwen4-35b-a3b-dflash2.q4_0-selq4.pack ...; windows up to 8 tokens; no MTP layer is loaded`。
 
-**API key（`--access lan`）**：`--access lan` = 绑定 0.0.0.0（局域网也能连），Strata 会自动生成一个
-`sk-strata-…` 的 key（存在 `%LOCALAPPDATA%\Strata\launch\<name>.json` 的 `api_key` 字段里），
-客户端要带 `Authorization: Bearer sk-strata-…`；查看：`strata launch --show-key`。
+**API key（`--access lan`，统一密钥）**：`--access lan` = 绑定 0.0.0.0（局域网也能连）；5 个脚本统一从 `C:\AI\api.key`
+读 key（Strata bat 通过 `--api-key-env STRATA_API_KEY` 把它作为本次启动的 key，KVMem bat 用 `set KVMEM_API_KEY=`），
+客户端一律带 `Authorization: Bearer <C:\AI\api.key 内容>`。查看当前 key：`type C:\AI\api.key`。
 不想带 key 就把 bat 里 `--access lan` 改回 `--access local`（只本机可连、免 key）。
-`tests/bench_4combos.py` 会自动从 launch json 里找 key。
-KVMem 的 `lan` 同款：key 在 `C:\AI\api.key`。
+`tests/bench_4combos.py` 会自动从 launch json 里找 Strata key（KVMem 端口 18301 时同样读 `C:\AI\api.key`）。
 
-### 2.2 KVMem（原 README 路线，端口 18200）
+### 2.2 KVMem（原 README 路线，统一端口 18301）
 
 ```bat
 cd /d C:\AI
+set /p KVMEM_API_KEY=<C:\AI\api.key
+set KVMEM_PORT=18301
 set KVMEM_MODEL=C:\AI\Model\IQ3_XXS\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
 python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704
 ```
 
 IQ4_XS：`set KVMEM_MODEL=C:\AI\Model\IQ4_XS\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`，其余不变。
 KVMem 是 LAN 模式，调 `/v1/*` 要带 `Authorization: Bearer <C:\AI\api.key>`（`tests/bench_4combos.py`
-对 18200 端口会自动带上）。
+对 18301 端口会自动带上）；模型 id 是 `Qwen4-35B-A3B`。
 
 ---
 
@@ -368,8 +382,8 @@ KVMem 侧用 `KVMEM_MODEL` 环境变量指到 `-00001-of-00002.gguf`。
 # Strata（本地 18301；--access lan → 要 Bearer key，脚本自动从 launch json 找）
 python tests/bench_4combos.py 18301 "Strata+IQ3_XXS"
 
-# KVMem（本地 18200，脚本自动读 C:\AI\api.key 里的 key）
-python tests/bench_4combos.py 18200 "KVMem+IQ3_XXS"
+# KVMem（本地 18301，脚本自动读 C:\AI\api.key 里的 key）
+python tests/bench_4combos.py 18301 "KVMem+IQ3_XXS"
 ```
 
 - 三组 prompt：`numbers`（1..120 数字，200 tok）、`context16k`（520 段中文填充 ≈16,570 tok + 一句总结，200 tok）、

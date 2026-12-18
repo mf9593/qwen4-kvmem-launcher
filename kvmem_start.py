@@ -417,13 +417,14 @@ if _pool_arg:
           % (_pool_v * 22.3 / 1024.0 / 1024.0), flush=True)
 
 listen = "0.0.0.0" if _lan else "127.0.0.1"
+PORT = os.environ.get("KVMEM_PORT", "18200").strip() or "18200"  # 可用 KVMEM_PORT 统一端口
 
 args = [
     PY, os.path.join(ROOT, "tools", "polystrata", "server.py"),
     "--source", os.path.join(ROOT, "backends", "polystrata"),
     "--worker", os.path.join(ROOT, "workers", "polystrata", "strata-poly.exe"),
     "--model", MODEL, "--model-alias", _model_name, "--backend", "cuda", "--gpu", GPU,
-    "--host", listen, "--port", "18200",
+    "--host", listen, "--port", PORT,
 ] + preset + [
     "--kvmem-block-tokens", "32", "--reserve", "1024", "--host-mib", host_mib,
     "--max-tokens", _max_tokens, "--kv-type", kv, "--mtp-drafts", drafts,
@@ -505,8 +506,8 @@ _BANNER = [
          else "已启用（CPU 模式，不占显存但较慢）") if _vision_on
         else "未启用（图片消息会报 400）"),
     "=" * 60,
-    "  本机  API : http://127.0.0.1:18200/v1",
-    "  局域网 API: http://%s:18200/v1" % _LAN_IP,
+    "  本机  API : http://127.0.0.1:%s/v1" % PORT,
+    "  局域网 API: http://%s:%s/v1" % (_LAN_IP, PORT),
     "             （若 IP 变化，运行 ipconfig 查看）",
     "  API 密钥  : %s" % (API_KEY if _lan else "（本机模式无需密钥）"),
     "  请求头    : Authorization: Bearer 加上面的密钥",
@@ -518,9 +519,9 @@ _BANNER = [
 ]
 for line in _BANNER:
     print(line)
-print("启动参数: 模式=%s  MTP=%s  KV=%s  上下文=%s  生成预算=%s  监听=%s  端口=18200" %
+print("启动参数: 模式=%s  MTP=%s  KV=%s  上下文=%s  生成预算=%s  监听=%s  端口=%s" %
       (mode, drafts, kv, ctx,
-       preset[preset.index("--budget") + 1], listen), flush=True)
+       preset[preset.index("--budget") + 1], listen, PORT), flush=True)
 if _hmib_arg:
     print("专家缓存弹性: headroom 借用上限 %s MiB（worker 默认 128），已转发给 worker"
           % _hmib_arg, flush=True)
