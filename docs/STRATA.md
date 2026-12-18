@@ -4,7 +4,7 @@
 **Strata 0.2.33**（同一作者体系的上游，Niko1221/Strata），并把两个模型（`GSQ-RCO-IQ3_XXS`
 与 `UD-IQ4_XS`）在两种引擎上全部实测了一遍。现在覆盖 **2 引擎 × 2 模型 = 4 种搭配**。
 
-硬件口径不变：**RTX 3060 12GB / 32GB DDR4-2667 / Windows 11**。
+硬件口径：**RTX 3060 12GB（独显不接显示器：`display_active=Disabled`，12GB 全给计算，测试时无显示占用）/ i5-11400（6C12T）/ 32GB DDR4-2667 / Windows 11**（显示器接核显 Intel UHD 730，另有向日葵 OrayIddDriver、GameViewer 虚拟显示适配器；`nvidia-smi` 显示 RTX 3060 display_active=Disabled）。
 
 ---
 
@@ -71,6 +71,8 @@ Betelgeuse（Betelgeuse-AI）是基于 llama.cpp 的 C++ 推理引擎，主打�
 另：默认开启 reasoning preserve（`--no-reasoning-preserve` 才能关），不关思考时 numbers/code 200–400 tokens 全部进
 `reasoning_content`、`content` 为空。**结论：两种目标都不超过 100 tok/s 线（且窗口仅 4K），按约定弃用，已删除
 `C:\AI\_betelgeuse`（2.6 GB，含安装包/解压目录/draft）。** README 另提到 v0.10.1 route-pipeline/elastic 配置（Linux 研究构建），未在本机实测。
+- 版本核对（2026-12-18）：Betelgeuse GitHub 最新 release 即 **v0.10.0**（2026-12-10 发布；列表中仅 v0.10.0 / v0.8.0 / v0.7.0-alpha / v0.6.0-alpha，v0.9.0 的 release 已删）；README 里的 v0.10.1 尚未发 release。所以本机实测用的就是最新正式版。
+- 同日 Strata 也发了 **v0.2.34**（2026-12-18 07:00 UTC；control/engine/q4-lite 均 0.1.84），本机现为 0.2.33（control 0.1.83）+ q4-lite pin 0.1.81，未升级。0.2.34 对 NVIDIA 的新东西：opt-in `STRATA_KQP_CUDA_FAST=1`（RTX 30/40/50，Q2_K/Q3_K 专家融合 prefill 核）、若干 Windows/Control 修复；主力改动偏 AMD/Mac。
 
 
 
