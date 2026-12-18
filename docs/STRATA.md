@@ -426,6 +426,21 @@ DFlash2 的每轮 verify 窗口 ≈37–39 ms（两种 prompt 一样），吞吐
 
 ---
 
+### 4.5 Strata 原生 Compact .strata 实测：比 GSQ-RCO-IQ3_XXS 慢约 2.7×，弃用（2026-12-18）
+
+从模型选择页下载 `Qwen Qwen4-35B-A3B Compact`（`.strata`，落盘 `D://Strata-data//models//qwen4-35b-a3b//`，启动时加 `--data-dir D://Strata-data`；下载+校验+准备+加载共 30 分钟），
+其余启动参数与主 bat 相同（512K、`--kv q4_0`、`pool-workers=4`、`prefill=2048`、`vram-reserve-mib=200`、`--drafting dflash2`、q4-lite 0.1.81）。同一套 `tests/bench_4combos.py` 实测：
+
+| 指标 | GSQ-RCO-IQ3_XXS（基线，同日晚复测）| Compact .strata |
+|---|---|---|
+| numbers decode 中位/最高 | 171.0 / 185.0（历史最好 196.2 / 198.2）| **63.7 / 65.6** |
+| 16K 冷 prefill | 1061 tok/s | 992 tok/s |
+| 16K decode 冷 → 暖 | 78.7 → 116.9 | **33.9 → 36.2** |
+| code decode 中位/最高 | 110.5 / 112.5 | 未测完（被局域网客户端大请求插队，已终止）|
+
+引擎日志（`%LOCALAPPDATA%\Strata\launch\compact-512k.engine.log`）：`Q4S experts mapped from Compact.strata (11.34 GiB, OS page cache; CPU pool for VRAM misses)`，`expert cache auto ... -> 5756 slots` 后又被压到 **4595 slots（44.9%）**，只留 481 MiB 显存；请求时 `decode expert cache hit rate` 80–85%，19.9% 的路由走 PCIe/CPU 池；同期 GSQ GGUF 为 5913 槽、94.1% 命中。512K 下还报了 `--max-context 524288 is past the model's trained context of 262144 and no rope scaling is active` 警告。**结论：12GB 卡上 Compact 的原生 Q4S 专家放不下，溢出到内存/PCIe，decode 慢约 2.7×，不保留（文件留在 D 盘，可随时删）；更大档 Balanced 37.7 / Ultra 40.5 / Q4_K_XL 38.9 只会更慢，不必再测。**
+（测试期间 192.168.1.197 持续发 150K+ tokens / max_tokens 65536 的局域网请求，code 基准被排队；数字与 16K 的基线/Compact 均在干净窗口测得。测完已切回 GSQ-RCO-IQ3_XXS 512K，`/health` 与 `/v1/models` 均确认。）
+
 ## 5. 模型对应
 
 | 代号 | 文件（`C:\AI\Model\` 下）| 大小 | 主要用途 |
