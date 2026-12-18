@@ -199,6 +199,13 @@ Strata 的 key 自动生成、`strata launch --show-key` 看；KVMem 的在 `C:\
 **看图（vision）**：Strata 两个 bat 已开 `--vision on`（12GB 卡自动走 CPU 视觉塔，不占显存不减速；槽 6450；
 首图 4.6–5.5 s / 续问 0.7–0.8 s）；IQ4_XS 目录已补 `mmproj-BF16.gguf`；KVMem 两档 `images on`。详见 docs/STRATA.md。
 
+**实测监控（2026-12-18 测试）**：303K/512K 上下文长对话，RTX 3060 12GB 上长上下文 decode 80–85 tok/s（短增量瞬时 114），VRAM 命中 96–98%，PCIe 仅 1.4–2.8%：
+
+![Strata 监控：303K/512K 长上下文实测（RTX 3060 12GB，2026-12-18）](docs/images/strata-monitor-3060-303k-2026-12-18.png)
+
+*Strata 自带监控页（2026-12-18 本机测试）：GSQ-RCO-IQ3_XXS · 512K · 上下文 303K/512K · 61°C · PCIe Gen3 x16 · Prompt 复用 99%（300K 历史续聊每轮只读新增几十~几百 token，整轮 4.7–23.6 s）。*
+
+
 详细参数解释、怎么 pin 引擎、踩坑记录（`--kv nvfp4` / Basalt 3060 不可用、`no-pool`、`tune`、
 `kv-resident`、pool-workers 1–11 扫描…）、两模型对应与质量/能力对比（≈ DeepSeek-V4.1-Flash 的
 78–82%）见 **[`docs/STRATA.md`](docs/STRATA.md)**。

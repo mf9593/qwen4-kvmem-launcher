@@ -6,6 +6,13 @@
 
 硬件口径：**RTX 3060 12GB（独显不接显示器：`display_active=Disabled`，12GB 全给计算，测试时无显示占用）/ i5-11400（6C12T）/ 32GB DDR4-2667 / Windows 11**（显示器接核显 Intel UHD 730，另有向日葵 OrayIddDriver、GameViewer 虚拟显示适配器；`nvidia-smi` 显示 RTX 3060 display_active=Disabled）。
 
+### 实测监控截图（2026-12-18 测试）
+
+![Strata 监控：303K/512K 长上下文实测（RTX 3060 12GB，2026-12-18）](images/strata-monitor-3060-303k-2026-12-18.png)
+
+*2026-12-18 本机测试，Strata 自带监控页（`http://127.0.0.1:18301/` 的「监控」标签）：Qwen4-35B-A3B GSQ-RCO-IQ3_XXS · 512K · RTX 3060 12GB / i5-11400 / 32GB DDR4-2667（显示器接核显，独显 `display_active=Disabled`）· 上下文 303K/512K（58%）· 长上下文 decode 80.5–85.1 tok/s（当时短增量瞬时 114 tok/s）· VRAM 命中 95.7–97.5% + 1.4–2.8% PCIe · 61°C / 161 W · PCIe Gen3 x16。Prompt 复用 99%：300K 历史续聊每轮只读新增几十~几百 token，整轮 4.7–23.6 s。*
+
+
 ---
 
 ## 1. 4 种搭配实测总表（2026-12-17 复测，含 16K 冷 prefill）

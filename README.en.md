@@ -175,6 +175,13 @@ is required: Strata's key is auto-generated (`strata launch --show-key`), KVMem'
 **Vision**: Strata bats now `--vision on` (12 GB cards use the CPU vision tower: no VRAM/speed cost;
 first image 4.6–5.5 s, follow-up 0.7–0.8 s); `mmproj-BF16.gguf` copied into `IQ4_XS`; KVMem `images on`.
 
+**Live monitor (measured 2026-12-18)**: a 303K/512K long-context conversation on RTX 3060 12 GB — 80–85 tok/s decode at 303K (114 tok/s short-increment instant), 96–98% VRAM hit, only 1.4–2.8% over PCIe:
+
+![Strata monitor: 303K/512K long-context run on RTX 3060 12 GB, measured 2026-12-18](docs/images/strata-monitor-3060-303k-2026-12-18.png)
+
+*Strata's built-in monitor (measured on this machine, 2026-12-18): GSQ-RCO-IQ3_XXS · 512K · 303K/512K context · 61°C · PCIe Gen3 x16 · 99% prompt reuse (a 303K-history follow-up reads only tens to a few hundred new tokens; 4.7–23.6 s per turn).*
+
+
 Full flag-by-flag notes, pitfalls (`--kv nvfp4`, Basalt/STQ needs Blackwell, `no-pool`, `tune`,
 `kv-resident`, pool-workers sweep 1–11 …), model mapping, quality and capability vs
 DeepSeek-V4.1-Flash (~78–82%) are in [`docs/STRATA.md`](docs/STRATA.md) (Chinese).
