@@ -371,7 +371,8 @@ DFlash2 的每轮 verify 窗口 ≈37–39 ms（两种 prompt 一样），吞吐
 | **GSQ-RCO-IQ3_XXS** | `IQ3_XXS\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf`（15.5 GB）+ `...-00002-of-00002.gguf`（11.5 GB）+ `Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf`（21.8 GB，PLE 分片）+ `mmproj-BF16.gguf`（0.9 GB）| 目录 47 GB | **Strata 最优**（196.6）；KVMem 对照 |
 | **UD-IQ4_XS** | `IQ4_XS\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`（20.5 GB）+ `...-00002-of-00002.gguf`（11.5 GB）| 目录 30 GB | Strata 次选（174.3）；KVMem 对照 |
 
-Strata 侧模型名字段：`gsq-rco-iq3_xxs` / `ud-iq4_xs`，`--family qwen4-35b-a3b`。
+Strata 侧 `/v1/models` 里的模型 id：`qwen4-35b-a3b-gsq-rco-iq3_xxs` / `qwen4-35b-a3b-ud-iq4_xs`
+（`--model` 启动参数传 `gsq-rco-iq3_xxs` / `UD-IQ4_XS`，`--family qwen4-35b-a3b`）。
 KVMem 侧用 `KVMEM_MODEL` 环境变量指到 `-00001-of-00002.gguf`。
 
 ---

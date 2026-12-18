@@ -11,7 +11,7 @@ echo ============================================================
 echo  API 地址 : http://127.0.0.1:18301/v1
 echo  局域网   : http://192.168.1.129:18301/v1
 echo  网页界面 : http://127.0.0.1:18301/（自带 Chat / 监控 / 设置；页面免 key，发消息用下面的密钥）
-echo  模型名称 : gsq-rco-iq3_xxs（/v1/models 里的 model 字段）
+echo  模型名称 : qwen4-35b-a3b-gsq-rco-iq3_xxs（/v1/models 里的 model 字段；启动参数 --model gsq-rco-iq3_xxs）
 echo  模型文件 : C:\AI\Model\IQ3_XXS\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
 echo  说明     : Strata 0.2.33 control + q4-lite 引擎 0.1.81；DFlash2 草稿；pool-workers=4；kv q4_0；
 echo             prefill 2048；vram-reserve 200；上下文 256K（max 262144，槽 6450）；
@@ -32,7 +32,7 @@ echo ------------------------------------------------------------
 echo [信息] 正在启动（首次约 60 秒，请等待就绪）...
 call bin\strata.cmd launch --model-path "C:\AI\Model\IQ3_XXS" --model gsq-rco-iq3_xxs --family qwen4-35b-a3b --context 256k --vision on --tune skip --access lan --api-key-env STRATA_API_KEY --port 18301 --no-tui --yes --feed "C:\AI\_strata" --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200
 if errorlevel 1 goto :fail
-echo [完成] 已启动：http://127.0.0.1:18301/v1（模型 gsq-rco-iq3_xxs）
+echo [完成] 已启动：http://127.0.0.1:18301/v1（模型 qwen4-35b-a3b-gsq-rco-iq3_xxs）
 echo [信息] 打开实时监控：请求数 / 输入输出 token 计数 / 速度；按 q 退出，服务继续后台运行
 call bin\strata.cmd monitor --url http://127.0.0.1:18301 --credential-env STRATA_API_KEY
 pause
