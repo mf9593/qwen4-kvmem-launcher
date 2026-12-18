@@ -202,6 +202,17 @@ KVMem 侧 bat 用 `set /p KVMEM_API_KEY=<C:\AI\api.key` + `set KVMEM_PORT=18301`
 
 **网页客户端**：不用另装桌面客户端，Strata 自带单页网页 UI `http://127.0.0.1:18301/`（Chat / Monitor / Settings，
 页面本身免 key，API `/v1/*` 仍要 Bearer key）。
+
+**启动后的监控方式（2026-12-18 更新）**：3 个 Strata bat 在 `launch` 成功后先**重新打印「启动信息」**
+（API 地址/局域网/网页/模型/密钥/请求头/curl 示例），再用 `choice` 选监控方式（8 秒不选默认 1）：
+- **1 = 网页监控**（推荐）：bat 用 `clip < C:\AI\api.key` 把密钥复制到剪贴板，再 `start "" "http://127.0.0.1:18301/"` 打开网页。
+  网页首次需填密钥：「关于」页 Settings → `API key` 粘贴（或点右上角「需要 API 密钥」），存在浏览器 localStorage（`strata.apikey`），只填一次；
+  「监控」标签读的是 `/metrics?requests=all`（`/metrics` 无 key 返回 401，所以没填时全是 `-` / No requests yet）。
+- **2 = 终端监控 TUI**（`strata monitor`）：TUI 里按 **`7` Connect** 看地址/密钥/客户端接入（`k` 显示 key、`c` 复制、`Esc` 返回），
+  按 **`b`** 直接打开网页监控，按 `q` 退出。
+- **3 = 不打开监控**：服务在后台跑，直接关窗口即可。
+两种方式退出/看完后，bat 都会再打印一段「服务仍在运行」摘要（API 地址 + 网页 + 模型 + 密钥 + 停止命令），不会再被监控界面盖住。
+
 **启动后的 token 计数监控**：3 个 Strata bat 在 `launch` 成功返回后，直接用统一 key（`set /p STRATA_API_KEY=<C:\AI\api.key`）
 运行 `strata monitor --url http://127.0.0.1:18301 --credential-env STRATA_API_KEY`
 （Overview / Requests：请求数、每条 in/out token 计数、tok/s、显存；按 `q` 退出监控，服务继续在后台跑）。

@@ -31,9 +31,44 @@ echo ------------------------------------------------------------
 echo [信息] 正在启动（首次约 60 秒，请等待就绪）...
 call bin\strata.cmd launch --model-path "C:\AI\Model\IQ4_XS" --model UD-IQ4_XS --family qwen4-35b-a3b --context 524288 --vision on --tune skip --access lan --api-key-env STRATA_API_KEY --port 18301 --no-tui --yes --feed "C:\AI\_strata" --drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=64
 if errorlevel 1 goto :fail
+rem ---- 启动后：重打 API 说明（防止被监控界面盖住）并选择监控方式 ----
+echo.
 echo [完成] 已启动：http://127.0.0.1:18301/v1（模型 qwen4-35b-a3b-ud-iq4_xs）
-echo [信息] 打开实时监控：请求数 / 输入输出 token 计数 / 速度；按 q 退出，服务继续后台运行
+echo ============================================================
+echo  启动信息（API 地址 / 密钥 / 模型）
+echo ============================================================
+echo  API 地址 : http://127.0.0.1:18301/v1
+echo  局域网   : http://192.168.1.129:18301/v1
+echo  网页界面 : http://127.0.0.1:18301/
+echo  模型名称 : qwen4-35b-a3b-ud-iq4_xs
+echo  API 密钥 : %STRATA_API_KEY%
+echo  请求头   : Authorization: Bearer %STRATA_API_KEY%
+echo  请求示例 : curl http://127.0.0.1:18301/v1/models -H "Authorization: Bearer %STRATA_API_KEY%"
+echo ------------------------------------------------------------
+echo 监控方式（选一个；之后可随时再开，关掉监控不影响服务）：
+echo   1 = 网页监控（推荐）：复制密钥到剪贴板并自动打开 http://127.0.0.1:18301/
+echo   2 = 终端监控 TUI：按 7 看 Connect（地址/密钥/客户端接入），按 b 也能开网页，按 q 退出
+echo   3 = 不打开监控：服务已在后台运行，看完本说明直接关窗口即可
+echo ------------------------------------------------------------
+choice /c 123 /n /t 8 /d 1 /m "请选择监控方式 [1=网页 2=终端 3=不打开]（8 秒后默认 1=网页）: "
+if errorlevel 3 goto :info
+if errorlevel 2 goto :tui
+clip < C:\AI\api.key
+echo [信息] API 密钥已复制到剪贴板，正在打开网页监控...
+echo [提示] 网页顶部切到“监控”标签看实时数据；首次需在“关于”页 Settings - API key 粘贴密钥
+echo        （或点右上角“需要 API 密钥”提示）；页面把密钥存在本浏览器里，只需填一次。
+start "" "http://127.0.0.1:18301/"
+goto :info
+:tui
+echo [提示] 终端监控：按 7 看 Connect（地址/密钥），按 b 打开网页监控，按 q 退出
 call bin\strata.cmd monitor --url http://127.0.0.1:18301 --credential-env STRATA_API_KEY
+:info
+echo ------------------------------------------------------------
+echo  [信息] 服务仍在运行（后台）：API 地址 http://127.0.0.1:18301/v1
+echo         网页监控 http://127.0.0.1:18301/（顶部“监控”标签；首次在“关于”页填 API 密钥）
+echo         模型 qwen4-35b-a3b-ud-iq4_xs    API 密钥 %STRATA_API_KEY%
+echo         停止服务：cd /d C:\AI\_strata\control183 然后运行 bin\strata.cmd launch --stop
+echo ------------------------------------------------------------
 pause
 exit /b 0
 :fail
