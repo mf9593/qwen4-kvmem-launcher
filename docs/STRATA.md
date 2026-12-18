@@ -53,6 +53,26 @@ Qwen4-35B-A3B **默认开启思考**（返回 `reasoning_content` 与 `usage.com
 - 本地内存账：Strata 4 进程 WorkingSet ≈ 8.3 GiB（strata 7.0 + vision 1.0 + serve 0.18 + control 0.07）+ 显存 11.1/12 GiB ≈ 19.4 GiB（对比图里 92.1 / 50.1 GiB，平台/量化/上下文不同不可横比）。
 - 用法建议：不需要思考时请求加 `chat_template_kwargs: {"enable_thinking": false}`；长上下文场景评估体验要看「首正文等待 + 有效正文出字率」，不能只看 decode tok/s。
 
+### Betelgeuse 0.10.0（Windows）实测：未过 100 tok/s 线，弃用（2026-12-18）
+
+Betelgeuse（Betelgeuse-AI）是基于 llama.cpp 的 C++ 推理引擎，主打消费卡的长上下文（host-backed NVFP4 KV，BasinKV）。
+本机 `C:\AI\_betelgeuse\betel` 是 0.10.0（build-info: commit c4a4d2f, cuda13, Windows；标注 compile-tested, 无 GPU 实跑验证）。
+`_models.md` 推荐目标 UD-IQ4_XS + Sagittarius-A DFlash2 MXFP4 draft，legacy 4K 配置（`-c 4096 -ngl 99 -cmoe
+--moe-cache-mib 4096 --spec-type draft-dflash2 --spec-verify batched --prefill-ubatch 4096 --prefill-min-tokens 4096`）。
+
+实测（RTX 3060 12G / 32GB / Windows，按上述脚本原参数，18301 端口，6 s 就绪）：
+
+| 目标 | numbers decode（关思考）| code decode（关思考）| prefill（~1.4K prompt）| 上下文 | 显存 |
+|---|---|---|---|---|
+| IQ3_XXS | 68.2（83.2）| 43.5（42.5）| ~355 tok/s | 4096（>4096 报 400）| 7.5 GiB |
+| UD-IQ4_XS（官方推荐）| 55.3（61.5）| 35.5（27.0）| ~241 tok/s | 4096 | 7.8 GiB |
+| 对比 Strata + IQ3_XXS | 195.8 | 114.8 | 1279（16K）| 524288 | 11.1 GiB |
+
+另：默认开启 reasoning preserve（`--no-reasoning-preserve` 才能关），不关思考时 numbers/code 200–400 tokens 全部进
+`reasoning_content`、`content` 为空。**结论：两种目标都不超过 100 tok/s 线（且窗口仅 4K），按约定弃用，已删除
+`C:\AI\_betelgeuse`（2.6 GB，含安装包/解压目录/draft）。** README 另提到 v0.10.1 route-pipeline/elastic 配置（Linux 研究构建），未在本机实测。
+
+
 
 | 搭配 | 是否最优 | 调过什么 |
 |---|---|---|
