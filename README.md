@@ -176,28 +176,63 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 
 ---
 
-## 双引擎 × 两模型：4 种搭配（2026-12-17 更新）
+## 双引擎 × 两模型：4 种搭配（2026-12-24 复测更新）
 
-除了 KVMem，现在也能用 **Strata 0.2.33** 跑同一个 Qwen4-35B-A3B；两个模型（3.25 bpw 的
+除了 KVMem，也能用 **Strata** 跑同一个 Qwen4-35B-A3B。两个模型（3.25 bpw 的
 `GSQ-RCO-IQ3_XXS` 和 4.5 bpw 的 `UD-IQ4_XS`）各配两引擎 = **4 种搭配**，脚本在 [`bat/`](bat/)。
-实测（RTX 3060 12GB / 32GB，温度 0，`tests/bench_4combos.py`）：
+实测 `temperature=0`，压测脚本 [`tests/bench_4combos.py`](tests/bench_4combos.py)，**每套连测两轮**。
 
-| 搭配（最终配置） | 短文本 numbers | **16K 冷 prefill** | 16K decode 冷→暖 | 写代码 code | 状态 |
+> **测试环境：PCIe 4.0 ×16 + DDR4-3200 双通道**
+> - CPU / 主板 / 显卡：i5-11400 / 技嘉 B560M AORUS ELITE / RTX 3060 12GB（**负载时显卡链路为 PCIe 4.0 x16**，空闲自动降 Gen1）
+> - 内存：**DDR4-3200**（12-23 复测为 2×16GB 对称双通道 3200；12-24 扩为 **3×16GB=48GB**，其中 32GB 双通道 + 16GB 单通道 Flex 模式，频率仍为 3200）
+> - 系统盘：NVMe SSD；Windows 11
+> - 软件版本：Strata **0.2.41 / q4-lite 引擎 0.1.93**（`--drafting dflash2 --kv q4_0 --prefill 2048`）；KVMem **v0.20.poly1**（`defer=4`）
+> - 对比旧数据（GitHub 2026-12-17/18）的平台：**H510 主板（PCIe 3.0 x16）+ DDR4-2666（标称 2667）32GB**，Strata **0.2.33 / q4-lite 0.1.81**
+> - 说明：12-24 测试时桌面有少量常驻后台活动（模拟器、下载服务等），decode 指标存在 ±5~10% 轮间波动。下表 numbers/code 为两轮共 10 次的合并中位/最高，prefill 与冷→暖 decode 为两轮均值。
+
+### 最新实测（2026-12-24，PCIe 4.0 + DDR4-3200 环境）
+
+| 搭配（最终配置） | 短文本 numbers（中位 / 最高） | **16K 冷 prefill**（均值） | 16K decode 冷→暖（均值） | 写代码 code（中位 / 最高） |
+|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS**（512K，reserve 200） | 204.9 / 210.0 | 1472 tok/s | 108.2→120.0 | 124.4 / 130.3 |
+| Strata + UD-IQ4_XS（512K，reserve 64） | 167.2 / 170.1 | 1298 tok/s | 70.7→80.2 | 97.8 / 99.7 |
+| KVMem + GSQ-RCO-IQ3_XXS（196K，defer 4） | 100.6 / 103.4 | 841 tok/s | 67.3→79.0 | 81.2 / 85.0 |
+| KVMem + UD-IQ4_XS（196K，defer 4） | 99.8 / 103.6 | 820 tok/s | 58.0→73.7 | 78.0 / 84.1 |
+
+### 与 GitHub 旧数据对比（PCIe 3.0 + DDR4-2667 → PCIe 4.0 + DDR4-3200）
+
+| 搭配 | 短文本 numbers 中位：旧 → 新 | 16K 冷 prefill：旧 → 新 | 16K 暖 decode：旧 → 新 | code 中位：旧 → 新 |
+|---|---|---|---|---|
+| Strata + IQ3_XXS（512K） | 196.2 → **204.9**（+4.4%） | 1279 → **1472**（+15.1%） | 118.2 → 120.0（+1.5%） | 116.5 → **124.4**（+6.8%） |
+| Strata + IQ4_XS（512K） | 179.3 → 167.2（−6.7%） | 1163 → **1298**（+11.6%） | 95.1 → 80.2（−15.7%） | 95.5 → **97.8**（+2.4%） |
+| KVMem + IQ3_XXS（196K） | 106.9 → 100.6（−5.9%） | 815 → **841**（+3.2%） | 77.8 → 79.0（+1.5%） | 84.0 → 81.2（−3.3%） |
+| KVMem + IQ4_XS（196K） | 90.1 → **99.8**（+10.7%） | 648 → **820**（+26.5%） | 58.1 → 73.7（+26.8%） | 63.3 → **78.0**（+23.1%） |
+
+**怎么读这张表（硬件升级与引擎升级尽量拆开看）**：
+- **收益最明显的是 prefill（读提示词）**：4 套 prefill 全部上涨（+3.2% ~ +26.5%）。12-23 用未升级的 Strata 0.2.33 / 引擎 0.1.81 单独做硬件前后对照时，也测到 16K prefill **+20.6%**、BF16 PLE prefill **+59.7%**，证明 prefill 提速主要来自 **PCIe 3.0 → PCIe 4.0**。DDR4-2666 → 3200 提升理论带宽约 20%，对本负载几乎无感。
+- **decode 基本不吃 PCIe 4.0**：Strata 专家缓存命中率接近 100%，decode 主要受显存带宽与草稿接受率影响；短文本 numbers 本轮中位最高 **204.9（峰值 210.0）**，但轮间会波动，日常持续 decode 仍在 110~130 档。
+- **IQ4_XS 在 Strata 0.1.93 上的部分指标回落**（numbers 179.3→167.2、16K 暖 decode 95.1→80.2）：混杂了引擎从 0.1.81 升到 0.1.93 与后台负载/内存非对称因素，不能全算到 PCIe 4.0 头上。12-23 曾测到的 IQ4 prefill 异常回落（959）本次恢复到 1298，确认当时是临时现象。
+- **KVMem 引擎本身未变，更吃内存与后台状态**：12-23 刚升级到 2×16GB 对称双通道 3200 时，KVMem IQ3 曾测到 numbers **113.7 / 118.5**、prefill **864**、code **90.1**；12-24 扩成 3 根（Flex 非对称）且后台负载较多时回落到 100.6 / 841。旧新对比里的差异包含这部分测试条件变化。
+
+### 同机补充搭配实测（2026-12-24，同一 PCIe 4.0 / 3200 环境）
+
+| 补充搭配 | 启动脚本 | 短文本 numbers（中位 / 最高） | 16K 冷 prefill（均值） | 16K decode 冷→暖 | 写代码 code（中位 / 最高） |
 |---|---|---|---|---|---|
-| **Strata + GSQ-RCO-IQ3_XXS**（reserve 200）| **196.2 / 198.2** | **1279 tok/s** | **106.2→118.2** | **116.5 / 125.4** | ✅ 逐项调过 |
-| Strata + UD-IQ4_XS（reserve 64）| 179.3 / 183.5 | 1163 tok/s | 67.6→95.1 | 95.5 / 104.3 | ✅ 补调 |
-| KVMem + GSQ-RCO-IQ3_XXS（defer 4）| 106.9 / 112.1 | 815 tok/s | 65.3→77.8 | 84.0 / 85.9 | ✅ defer 复测 |
-| KVMem + UD-IQ4_XS（defer 4）| 90.1 / 99.4 | 648 tok/s | 25.3→58.1 | 63.3 / 79.8 | ✅ defer 复测 |
+| **Strata + IQ3_XXS**（256K） | `bat/256K-Strata-IQ3_XXS.bat` | 194.4 / 196.4 | 1468 tok/s | 110.0→122.2 | 123.2 / 124.1 |
+| **Strata + IQ3_XXS + BF16 PLE**（512K） | 桌面 BF16 脚本（未入库，需本地 BF16 PLE 目录） | 192.9 / 202.1 | 1402 tok/s | 100.7→109.4 | 107.8 / 112.5 |
+| **KVMem + IQ3_XXS**（256K） | `bat/256K-KVMem-IQ3_XXS.bat` | 98.3 / 100.9 | 847 tok/s | 64.7→74.8 | 80.2 / 84.2 |
 
-**Strata 最优配置**（`bat/512K-Strata-IQ3_XXS.bat`）：control 0.2.33 + q4-lite 引擎 **pin 0.1.81**
-（0.2.33 自带的 0.1.83 有 −14% 回归）+ `--drafting dflash2 --set pool-workers=4 --kv q4_0
---set prefill=2048 --set vram-reserve-mib=200`（expert cache 槽 5695→6452）；IQ4_XS 同套只把
-reserve 改 **64**（单独扫出来的更优点）。两个 Strata bat 现为 `--context 524288`（**512K**，槽 5929，
-numbers 195.8 / code 114.8 与 128K 持平）；**256K 备份脚本** `bat/256K-Strata-IQ3_XXS.bat`（槽 6450）。
-四个 bat 都用 `lan`（0.0.0.0，局域网可连）→ 要 API key：
-Strata 的 key 自动生成、`strata launch --show-key` 看；KVMem 的在 `C:\AI\api.key`。
-**看图（vision）**：Strata 两个 bat 已开 `--vision on`（12GB 卡自动走 CPU 视觉塔，不占显存不减速；槽 6450；
-首图 4.6–5.5 s / 续问 0.7–0.8 s）；IQ4_XS 目录已补 `mmproj-BF16.gguf`；KVMem 两档 `images on`。详见 docs/STRATA.md。
+- **BF16 PLE 词表没换来可测的质量差异**：同题测试（数学、逻辑、代码单测、严格 JSON、8.26 万 token 三针检索）默认 PLE 与 BF16 PLE **全部通过且一致（6/6）**；而默认 PLE（实际加载 `UD-Q6_K_XL` 的 11.52GB 词表，不是旧注释写的 Q8）在 numbers、code、长 prefill 和启动速度（62s vs 88s）上全面更快。
+- **Strata 25.6 万 token 超长冷 prompt**：默认 PLE **prefill 1303 tok/s / decode 82**，BF16 PLE **1270 tok/s / decode 73**（完整 512K prefill 本轮未重跑）。
+- **KVMem 196K → 256K**：只慢约 1~3%（未复现早期临时记录的 decode 17），但在 256K 窗口下 decode、prefill 和 4.4 万 token 检索总耗时（59s vs 32s）仍全面落后于 Strata。
+
+**启动参数与版本说明**：
+当前 `bat/` 下 Strata 脚本保持 `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200`（IQ4_XS 用 `reserve 64`），512K 窗口 `--context 524288`，另有 **256K 备份脚本** `bat/256K-Strata-IQ3_XXS.bat` 与 **KVMem 256K** 脚本 `bat/256K-KVMem-IQ3_XXS.bat`。
+历史 0.2.33 上曾建议手动 pin q4-lite 引擎 0.1.81（当时 0.1.83 有 −14% 回归）；本次 0.2.41 直接跑默认激活的 **0.1.93** 引擎（`strata tune auto` 已实测确认当前参数在 quick 模式下即最优）。
+
+Strata 与 KVMem 脚本都用 `lan`（0.0.0.0，局域网可连）且共用端口 `18301`（同一时间只能跑一个引擎）→ 客户端需带 API key：脚本默认从 `C:\AI\api.key` 读取并传给 `--api-key-env STRATA_API_KEY`（KVMem 读 `KVMEM_API_KEY`），key 一致。
+
+**看图（vision）**：Strata 各 bat 开 `--vision on`（12GB 卡自动走 CPU 视觉塔，不占显存不减速）；IQ4_XS 目录带 `mmproj-BF16.gguf`；KVMem 两档 `images on`。详见 [`docs/STRATA.md`](docs/STRATA.md)。
 
 **实测监控（2026-12-18 测试）**：303K/512K 上下文长对话，RTX 3060 12GB 上长上下文 decode 80–85 tok/s（短增量瞬时 114），VRAM 命中 96–98%，PCIe 仅 1.4–2.8%：
 
@@ -211,7 +246,7 @@ Strata 的 key 自动生成、`strata launch --show-key` 看；KVMem 的在 `C:\
 78–82%）见 **[`docs/STRATA.md`](docs/STRATA.md)**。
 
 ---
-## 实测数据（RTX 3060 12GB / 32GB DDR4-2667）
+## 实测数据（历史数据：PCIe 3.0 + DDR4-2667 / 32GB，2026-12-18 平台）
 
 ### 推荐配置 `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
 

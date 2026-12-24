@@ -152,28 +152,50 @@ max + 8192 <= ctx
 
 ---
 
-## Two engines × two models: 4 combinations (2026-12-17)
+## Two engines × two models: 4 combinations (re-tested 2026-12-24)
 
-The same Qwen4-35B-A3B also runs on **Strata 0.2.33** (upstream sibling of KVMem). Two models
-(`GSQ-RCO-IQ3_XXS` 3.25 bpw and `UD-IQ4_XS` 4.5 bpw) × two engines = 4 combos, launchers in
-[`bat/`](bat/). Measured on RTX 3060 12 GB / 32 GB, temperature 0, `tests/bench_4combos.py`:
+The same Qwen4-35B-A3B also runs on **Strata**. Two models (`GSQ-RCO-IQ3_XXS` 3.25 bpw and `UD-IQ4_XS` 4.5 bpw)
+× two engines = 4 combos, launchers in [`bat/`](bat/). Measured at `temperature=0` with
+[`tests/bench_4combos.py`](tests/bench_4combos.py), **two consecutive rounds per combo**.
 
-| Combo (final config) | short `numbers` | **16K cold prefill** | 16K decode cold→warm | `code` | state |
-|---|---|---|---|---|---|
-| **Strata + GSQ-RCO-IQ3_XXS** (reserve 200) | **196.2 / 198.2** | **1279 tok/s** | **106.2→118.2** | **116.5 / 125.4** | ✅ tuned |
-| Strata + UD-IQ4_XS (reserve 64) | 179.3 / 183.5 | 1163 tok/s | 67.6→95.1 | 95.5 / 104.3 | ✅ tuned |
-| KVMem + GSQ-RCO-IQ3_XXS (defer 4) | 106.9 / 112.1 | 815 tok/s | 65.3→77.8 | 84.0 / 85.9 | ✅ defer re-checked |
-| KVMem + UD-IQ4_XS (defer 4) | 90.1 / 99.4 | 648 tok/s | 25.3→58.1 | 63.3 / 79.8 | ✅ defer re-checked |
 
-Strata best flags (`bat/512K-Strata-IQ3_XXS.bat`): control 0.2.33 + **pin q4-lite engine 0.1.81**
-(0.1.83 regressed −14%) + `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048
---set vram-reserve-mib=200` (expert-cache slots 5695→6452). IQ4_XS uses the same set with
-`vram-reserve-mib=64` (own sweep). Both Strata bats now run `--context 524288` (**512K**, 5929 slots,
-numbers 195.8 / code 114.8 ≈ 128K level); a **256K backup** script is `bat/256K-Strata-IQ3_XXS.bat`.
-All bats use `lan` (0.0.0.0, LAN-reachable) → an API key
-is required: Strata's key is auto-generated (`strata launch --show-key`), KVMem's lives in `C:\AI\api.key`.
-**Vision**: Strata bats now `--vision on` (12 GB cards use the CPU vision tower: no VRAM/speed cost;
-first image 4.6–5.5 s, follow-up 0.7–0.8 s); `mmproj-BF16.gguf` copied into `IQ4_XS`; KVMem `images on`.
+> **Test environment: PCIe 4.0 x16 + DDR4-3200 dual-channel**
+> - CPU / board / GPU: i5-11400 / Gigabyte B560M AORUS ELITE / RTX 3060 12 GB (GPU link runs at **PCIe 4.0 x16 under load**, drops to Gen1 when idle)
+> - RAM: **DDR4-3200** (2026-12-23 runs used symmetric 2×16 GB dual-channel 3200; on 12-24 expanded to **3×16 GB = 48 GB**, where 32 GB runs dual-channel and the remaining 16 GB runs single-channel in Flex mode, still at 3200)
+> - OS / storage: Windows 11, NVMe SSD
+> - Software: Strata **0.2.41 / q4-lite engine 0.1.93**; KVMem **v0.20.poly1** (`defer=4`)
+> - Old GitHub baseline (2026-12-17/18) platform: **H510 board (PCIe 3.0 x16) + 32 GB DDR4-2666 (2667)**, Strata **0.2.33 / engine 0.1.81**
+> - Note: some resident desktop background activity (emulator / download service) was present on 12-24; decode metrics vary ±5–10% between rounds. `numbers`/`code` below are merged median/peak across all 10 runs of the 2 rounds; prefill and cold→warm decode are 2-round means.
+
+### Latest results (2026-12-24, PCIe 4.0 + DDR4-3200)
+
+| Combo | short `numbers` (median / max) | **16K cold prefill** (mean) | 16K decode cold→warm (mean) | `code` (median / max) |
+|---|---|---|---|---|
+| **Strata + GSQ-RCO-IQ3_XXS** (512K, reserve 200) | 204.9 / 210.0 | **1472 tok/s** | 108.2→120.0 | 124.4 / 130.3 |
+| Strata + UD-IQ4_XS (512K, reserve 64) | 167.2 / 170.1 | 1298 tok/s | 70.7→80.2 | 97.8 / 99.7 |
+| KVMem + GSQ-RCO-IQ3_XXS (196K, defer 4) | 100.6 / 103.4 | 841 tok/s | 67.3→79.0 | 81.2 / 85.0 |
+| KVMem + UD-IQ4_XS (196K, defer 4) | 99.8 / 103.6 | 820 tok/s | 58.0→73.7 | 78.0 / 84.1 |
+
+### Versus the old GitHub numbers (PCIe 3.0 + DDR4-2667 → PCIe 4.0 + DDR4-3200)
+
+| Combo | `numbers` median: old → new | 16K cold prefill: old → new | 16K warm decode: old → new | `code` median: old → new |
+|---|---|---|---|---|
+| Strata + IQ3_XXS (512K) | 196.2 → **204.9** (+4.4%) | 1279 → **1472** (+15.1%) | 118.2 → 120.0 (+1.5%) | 116.5 → **124.4** (+6.8%) |
+| Strata + IQ4_XS (512K) | 179.3 → 167.2 (−6.7%) | 1163 → **1298** (+11.6%) | 95.1 → 80.2 (−15.7%) | 95.5 → **97.8** (+2.4%) |
+| KVMem + IQ3_XXS (196K) | 106.9 → 100.6 (−5.9%) | 815 → **841** (+3.2%) | 77.8 → 79.0 (+1.5%) | 84.0 → 81.2 (−3.3%) |
+| KVMem + IQ4_XS (196K) | 90.1 → **99.8** (+10.7%) | 648 → **820** (+26.5%) | 58.1 → 73.7 (+26.8%) | 63.3 → **78.0** (+23.1%) |
+
+- **Prefill gains the most from PCIe 4.0** (+3.2% to +26.5% across the 4 combos). Controlled tests on 2026-12-23 with the engine unchanged (0.2.33 / 0.1.81) showed **+20.6%** on 16K prefill and **+59.7%** on BF16 PLE prefill — i.e. the gain comes from **PCIe 3.0 → 4.0**, not DDR4-3200.
+- **Decode barely touches PCIe 4.0**: with ~100% expert-cache hit on Strata, decode depends on VRAM bandwidth and draft acceptance. Short `numbers` peaked at **210.0 tok/s** (median 204.9) but varies between rounds; sustained decode is ~110–130 tok/s.
+- **IQ4_XS drops on Strata 0.1.93** (`numbers` 179.3→167.2, warm 95.1→80.2): mixes the engine change (0.1.81→0.1.93) and background/memory-topology effects. The 2026-12-23 IQ4 prefill dip (959) recovered to 1298 here.
+- **KVMem (engine unchanged) is more sensitive to memory layout and background load**: right after moving to symmetric 2×16 GB 3200 on 12-23, KVMem IQ3 hit `numbers` **113.7 / 118.5** and prefill **864**; on 12-24 with 3 sticks (Flex) and more background load it measured 100.6 / 841.
+- **Extra 256K & BF16 PLE checks on this machine (2026-12-24)**: Strata 256K IQ3 `numbers` median **194.4**, 16K prefill **1468**; KVMem 256K IQ3 (`bat/256K-KVMem-IQ3_XXS.bat`) `numbers` **98.3**, prefill **847** (only 1–3% slower than 196K); BF16 PLE vs default PLE passed the **same 6/6 capability checks** (math, logic, unit-tested code, strict JSON, 82.6K-token needle retrieval) with no accuracy gain, while default PLE (loads the 11.52 GB UD-Q6_K_XL table) was faster.
+
+**Launch flags and versions**: Strata bats in `bat/` keep `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200` (`reserve 64` for IQ4_XS), `--context 524288`, plus the 256K backup `bat/256K-Strata-IQ3_XXS.bat`. On 0.2.33 we pinned q4-lite 0.1.81 historically; on 0.2.41 the bats run the default active **0.1.93** engine (`strata tune auto` confirmed current settings fastest in quick mode).
+
+All bats use `lan` (0.0.0.0) on port `18301` (run one engine at a time) → clients need an API key: the bats read `C:\AI\api.key` into `STRATA_API_KEY` / `KVMEM_API_KEY` (same key).
+
+**Vision**: Strata bats use `--vision on` (CPU vision tower on 12 GB cards, zero VRAM cost); KVMem has `images on`. See [`docs/STRATA.md`](docs/STRATA.md).
 
 **Live monitor (measured 2026-12-18)**: a 303K/512K long-context conversation on RTX 3060 12 GB — 80–85 tok/s decode at 303K (114 tok/s short-increment instant), 96–98% VRAM hit, only 1.4–2.8% over PCIe:
 
@@ -187,7 +209,7 @@ Full flag-by-flag notes, pitfalls (`--kv nvfp4`, Basalt/STQ needs Blackwell, `no
 DeepSeek-V4.1-Flash (~78–82%) are in [`docs/STRATA.md`](docs/STRATA.md) (Chinese).
 
 ---
-## Measured on RTX 3060 12 GB / 32 GB DDR4-2667
+## Measured on RTX 3060 12 GB / 32 GB DDR4-2667 (historical platform: PCIe 3.0, 2026-12-18)
 
 ### Recommended: `lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 pool=196608 sess=1 ctx=200704`
 
