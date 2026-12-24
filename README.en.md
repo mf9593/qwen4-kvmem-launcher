@@ -191,6 +191,23 @@ The same Qwen4-35B-A3B also runs on **Strata**. Two models (`GSQ-RCO-IQ3_XXS` 3.
 - **KVMem (engine unchanged) is more sensitive to memory layout and background load**: right after moving to symmetric 2×16 GB 3200 on 12-23, KVMem IQ3 hit `numbers` **113.7 / 118.5** and prefill **864**; on 12-24 with 3 sticks (Flex) and more background load it measured 100.6 / 841.
 - **Extra 256K & BF16 PLE checks on this machine (2026-12-24)**: Strata 256K IQ3 `numbers` median **194.4**, 16K prefill **1468**; KVMem 256K IQ3 (`bat/256K-KVMem-IQ3_XXS.bat`) `numbers` **98.3**, prefill **847** (only 1–3% slower than 196K); BF16 PLE vs default PLE passed the **same 6/6 capability checks** (math, logic, unit-tested code, strict JSON, 82.6K-token needle retrieval) with no accuracy gain, while default PLE (loads the 11.52 GB UD-Q6_K_XL table) was faster.
 
+### q4-lite engine A/B: `0.1.89` vs `0.1.93` (2026-12-24, strict interleaved 2 rounds)
+
+Same environment (PCIe 4.0 x16 + DDR4-3200), same desktop launcher `bat/512K-Strata-IQ3_XXS.bat` and Control 0.1.93,
+switching only the `q4-lite` engine build. PLE table (`UD-Q6_K_XL`) and all engine flags were byte-identical across all four runs.
+Order: `0.1.89 r1 -> 0.1.93 r1 -> 0.1.89 r2 -> 0.1.93 r2`, 2 bench passes per boot (**20 samples** per metric per version, **4 cold prefills** per version).
+
+| Metric | q4-lite `0.1.89` | q4-lite `0.1.93` | Takeaway |
+|---|---|---|---|
+| `numbers` merged median / peak | 191.55 / 207.8 (mean 196.5) | **206.3 / 207.8** (mean 204.9) | **0.1.93 median +7.7%** |
+| per-bench medians (4 passes) | 206.3 / 207.1 / **190.4 / 190.3** (bimodal) | **206.4 / 206.0 / 207.0 / 206.1** | **0.1.93 stays >200 every pass; 0.1.89 dropped to ~190** |
+| 16K cold prefill (mean) | **1650 tok/s** | 1479.5 tok/s | **0.1.89 11.5% faster** (non-overlapping ranges) |
+| 16K decode cold / warm (mean) | 106.1 / 118.0 | 109.6 / 119.5 | Roughly equal (0.1.93 +1–3%) |
+| `code` median / peak | 119.8 / 122.5 | 121.8 / 122.5 | Roughly equal |
+
+- Recommendation: keep **`0.1.93`** for daily short chat/coding (stable ~206 short-text decode plus upstream 6–16 GB prefill-crash fixes and RTX 30-series 128K recall fix at matching speed). Use `0.1.89` only if pure long-prompt prefill speed (~1.1 s faster at 16K) matters more.
+- Why `0.2.40` showed zero Qwen4 speed change earlier: upstream confirmed a feed bug (#11057) pinned Qwen4 users on `0.1.89`; the engine only moved to `0.1.93` in `0.2.41`.
+
 **Launch flags and versions**: Strata bats in `bat/` keep `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200` (`reserve 64` for IQ4_XS), `--context 524288`, plus the 256K backup `bat/256K-Strata-IQ3_XXS.bat`. On 0.2.33 we pinned q4-lite 0.1.81 historically; on 0.2.41 the bats run the default active **0.1.93** engine (`strata tune auto` confirmed current settings fastest in quick mode).
 
 All bats use `lan` (0.0.0.0) on port `18301` (run one engine at a time) → clients need an API key: the bats read `C:\AI\api.key` into `STRATA_API_KEY` / `KVMEM_API_KEY` (same key).
