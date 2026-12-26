@@ -5,7 +5,7 @@
 与 `UD-IQ4_XS`）在两种引擎上全部实测了一遍。现在覆盖 **2 引擎 × 2 模型 = 4 种搭配**。
 
 硬件口径：**RTX 3060 12GB（独显不接显示器：`display_active=Disabled`，12GB 全给计算，测试时无显示占用）/ i5-11400（6C12T）/ 32GB DDR4-2667 / Windows 11**（显示器接核显 Intel UHD 730，另有向日葵 OrayIddDriver、GameViewer 虚拟显示适配器；`nvidia-smi` 显示 RTX 3060 display_active=Disabled）。
-> 2026-12-24 硬件与版本更新：本机主板已换为技嘉 B560M AORUS ELITE（**PCIe 4.0 x16**），内存为 **DDR4-3200 双通道**（12-24 起为 3×16GB=48GB Flex），Strata 已升级至 **0.2.41 / q4-lite 0.1.93**。新旧对比表与测试环境说明见 [README.md](../README.md)（及 [README.en.md](../README.en.md)）。本页下方 2026-12-17~12-18 的表格/截图均为历史 **PCIe 3.0 / DDR4-2667** 平台实测记录，保留供追溯。
+> 2026-12-24 硬件与版本更新：本机主板为 B560M（**PCIe 4.0 x16**），内存为 **DDR4-3200 双通道**（12-24 起为 3×16GB=48GB Flex），Strata 已升级至 **0.2.41 / q4-lite 0.1.93**。新旧对比表与测试环境说明见 [README.md](../README.md)（及 [README.en.md](../README.en.md)）；2026-12-26 无审查×OpenCode 融合版完整部署记录见 [FUSED_DEPLOY_2026-12-26.md](FUSED_DEPLOY_2026-12-26.md)。本页下方 2026-12-17~12-18 的表格/截图均为历史 **PCIe 3.0 / DDR4-2667** 平台实测记录，保留供追溯。
 
 ### 实测监控截图（2026-12-18 测试）
 

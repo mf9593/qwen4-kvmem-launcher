@@ -8,6 +8,8 @@
 > 下载地址、精确字节数与 SHA-256 都在 [`manifest/restore.json`](manifest/restore.json)，
 > 逐步复原见 [`REPRODUCE.md`](REPRODUCE.md)。
 
+> **2026-12-26 更新**：完成 **无审查（SC117 abliterated）× OpenCode 特调 LoRA 融合版**（Q8_0 trunk + Q8_0 PLE，Strata q4-lite 0.1.93 + DFlash2）部署与实测：512K code 129~130 / 256K code 137 tok/s，26 万级上下文 ~100 tok/s，质量 code_eval 8/8、code_eval2 6/6、迷你 IQ 18/18。完整过程、参数、GitHub 数据对比与踩坑见 **[docs/FUSED_DEPLOY_2026-12-26.md](docs/FUSED_DEPLOY_2026-12-26.md)**（硬件主板仅记型号 B560M）。
+
 ---
 
 ## 为什么需要它
@@ -183,7 +185,7 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 实测 `temperature=0`，压测脚本 [`tests/bench_4combos.py`](tests/bench_4combos.py)，**每套连测两轮**。
 
 > **测试环境：PCIe 4.0 ×16 + DDR4-3200 双通道**
-> - CPU / 主板 / 显卡：i5-11400 / 技嘉 B560M AORUS ELITE / RTX 3060 12GB（**负载时显卡链路为 PCIe 4.0 x16**，空闲自动降 Gen1）
+> - CPU / 主板 / 显卡：i5-11400 / B560M / RTX 3060 12GB（**负载时显卡链路为 PCIe 4.0 x16**，空闲自动降 Gen1）
 > - 内存：**DDR4-3200**（12-23 复测为 2×16GB 对称双通道 3200；12-24 扩为 **3×16GB=48GB**，其中 32GB 双通道 + 16GB 单通道 Flex 模式，频率仍为 3200）
 > - 系统盘：NVMe SSD；Windows 11
 > - 软件版本：Strata **0.2.41 / q4-lite 引擎 0.1.93**（`--drafting dflash2 --kv q4_0 --prefill 2048`）；KVMem **v0.20.poly1**（`defer=4`）

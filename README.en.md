@@ -11,6 +11,8 @@ consumer hardware — specifically an **RTX 3060 12 GB with 32 GB of DDR4-2667**
 > [`REPRODUCE.md`](REPRODUCE.md) walks through obtaining all of it from the
 > original publishers.
 
+> **2026-12-26 update:** full deployment record of the fused **uncensored (SC117 abliterated) × OpenCode LoRA** build (Q8_0 trunk + Q8_0 PLE, Strata q4-lite 0.1.93 + DFlash2): 512K code 129~130 / 256K code 137 tok/s, ~100 tok/s in a ~260K-token session, quality code_eval 8/8, code_eval2 6/6, mini-IQ 18/18. Process, flags, GitHub benchmark comparison and pitfalls: **[docs/FUSED_DEPLOY_2026-12-26.md](docs/FUSED_DEPLOY_2026-12-26.md)** (board recorded as model B560M only).
+
 ---
 
 ## Why this exists
@@ -160,7 +162,7 @@ The same Qwen4-35B-A3B also runs on **Strata**. Two models (`GSQ-RCO-IQ3_XXS` 3.
 
 
 > **Test environment: PCIe 4.0 x16 + DDR4-3200 dual-channel**
-> - CPU / board / GPU: i5-11400 / Gigabyte B560M AORUS ELITE / RTX 3060 12 GB (GPU link runs at **PCIe 4.0 x16 under load**, drops to Gen1 when idle)
+> - CPU / board / GPU: i5-11400 / B560M / RTX 3060 12 GB (GPU link runs at **PCIe 4.0 x16 under load**, drops to Gen1 when idle)
 > - RAM: **DDR4-3200** (2026-12-23 runs used symmetric 2×16 GB dual-channel 3200; on 12-24 expanded to **3×16 GB = 48 GB**, where 32 GB runs dual-channel and the remaining 16 GB runs single-channel in Flex mode, still at 3200)
 > - OS / storage: Windows 11, NVMe SSD
 > - Software: Strata **0.2.41 / q4-lite engine 0.1.93**; KVMem **v0.20.poly1** (`defer=4`)
