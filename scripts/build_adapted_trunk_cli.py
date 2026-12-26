@@ -1,10 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Merge OpenCode LoRA adapter into any Strata trunk40 GGUF (dequant->+delta->BF16 for the
-adapted tensors), keeping every other tensor byte-identical. Writes a new GGUF.
+"""Merge OpenCode LoRA adapter into a Qwen4-35B-A3B GGUF (dequant -> +delta -> requantize
+only the adapted attention tensors; all other tensors are copied byte-identically).
 
-Usage: python build_adapted_trunk_cli.py SRC_TRUNK.gguf ADP_LORA.gguf OUT.gguf [--alpha 64] [--rank 32]
+Works on BOTH:
+  - Strata prepared trunk (trunk40-*.gguf) for Strata q4-lite (recommended: --dtype q8_0
+    keeps expert slots at 5838; BF16 output wastes VRAM and drops slots).
+  - Standard GGUF shard 1 (e.g. *GSQ-RCO-IQ3_XXS*-00001-of-00002.gguf) for llama.cpp /
+    PolyStrata (contains blk.3..39 attention matrices + MTP; shard 2 PLE stays untouched).
+
+Usage:
+  pip install gguf numpy
+  python build_adapted_trunk_cli.py SRC.gguf ADP_LORA.gguf OUT.gguf [--alpha 64] [--rank 32] [--dtype q8_0]
 """
-import gguf, numpy as np, os, struct, time, sys, argparse
+import gguf, numpy as np, os, struct, time, sys, argparse, hashlib
 from gguf import quants
 from gguf.gguf_reader import GGUFReader
 
@@ -60,7 +68,7 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--alpha', type=float, default=64.0)
     ap.add_argument('--rank', type=float, default=32.0)
-    ap.add_argument('--dtype', choices=['bf16', 'q8_0'], default='bf16')
+    ap.add_argument('--dtype', choices=['bf16', 'q8_0'], default='q8_0')
     a = ap.parse_args()
     out_type = gguf.GGMLQuantizationType.BF16 if a.dtype == 'bf16' else gguf.GGMLQuantizationType.Q8_0
     SRC, ADP, OUT = a.src, a.adp, a.out
@@ -149,7 +157,18 @@ def main():
                 print('written', i + 1, '/', len(layout), '%.0fs' % (time.time() - t0), flush=True)
         fo.flush()
         fo.truncate(data_base + off)
-    print('written', OUT, os.path.getsize(OUT), '%.0fs' % (time.time() - t0), flush=True)
+    # Post-write structural sanity check (metadata-only read) + SHA-256
+    rd_out = GGUFReader(OUT, 'r')
+    assert len(rd_out.tensors) == len(tensors), 'tensor count changed'
+    for t in rd_out.tensors:
+        if t.name in newbytes:
+            assert t.tensor_type == out_type and t.n_bytes == len(newbytes[t.name]), 'bad merged tensor: ' + t.name
+    h = hashlib.sha256()
+    with open(OUT, 'rb') as f:
+        for blk in iter(lambda: f.read(32 * 1024 * 1024), b''):
+            h.update(blk)
+    print('verified OK; written', OUT, os.path.getsize(OUT), 'in %.0fs' % (time.time() - t0), flush=True)
+    print('OUT sha256:', h.hexdigest(), flush=True)
 
 
 if __name__ == '__main__':

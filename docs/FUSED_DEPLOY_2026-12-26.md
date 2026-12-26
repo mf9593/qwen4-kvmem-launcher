@@ -312,3 +312,81 @@ call bin\strata.cmd launch ^
 - 本页为实测记录，不含模型权重、引擎二进制、API 密钥、主板厂商/序列号等敏感信息；硬件主板仅记录型号 **B560M**。
 - 模型与引擎许可遵循各自上游（Qwen4-35B-A3B Apache-2.0、Strata/MIT、OpenCode 适配 LoRA 以其 HF 仓库卡为准、DFlash2 草稿器以其上游卡为准）；无审查（abliterated）与融合权重属于衍生修改，仅本地个人研究使用，请遵守当地法律与上游使用条款。
 - 数据采集时间：2026-12-26（11:00~13:55 GMT+8）。机器为共享桌面环境，存在 ±5~10% 轮间波动。
+
+---
+
+## 8. 下午补充实测更新（14:00~17:30 GMT+8）：锁页机制、最后开关边界、PolyStrata A/B、短文本极限与 DeepSeek 后端对照
+
+> 详细 LoRA 本地融合教程（含只传 13.1 MiB LoRA、不传 15 GB 模型的做法）已单独成篇：**[LORA_FUSION_GUIDE.md](LORA_FUSION_GUIDE.md)**。本仓库现已直接附带该 LoRA 文件（`adapters/`）。
+
+### 8.1 桌面脚本启动后“运存是否锁定不换页”——实时日志核验
+
+当前融合版（桌面 `512K` bat 启动，q4-lite 0.1.93）在引擎日志中打印的默认行为（bat 无需任何额外 set）：
+
+| 项目 | 实测日志行 / 数值 | 是否锁页不换页 |
+|---|---|---|
+| 常驻专家内存池（expert arena） | `expert arena: cudaHostRegister PORTABLE ok; large pages (2097152 B, 22 pieces)`，启动完成时 `pinned=12,110,307,328`（约 **11.28 GiB**） | 🟢 **已锁页**（CUDA 页锁定注册 + Windows 2MB 大页，不可换出到 pagefile，且支持 PCIe DMA 直读） |
+| KV 内存流式池 | `16384 of 524288 cells per QSA layer in VRAM, the K/V in 2.81 GiB of pinned RAM`（512K 下 **2.81 GiB**；256K 下 **1.41 GiB**） | 🟢 **已锁页**（pinned RAM；实测 57K 提示 KV 命中率 91~94%，在真实请求中后期可达 99.8%+） |
+| 系统保护余量 | `--ram-keep-gib 8.00`（引擎默认保留 **8 GiB** 空闲内存给系统）+ `pinned-memory headroom` 预留 800 MiB | 🟢 自动防挤占，降低系统触发换页概率 |
+| PLE 高精度查表（21.76 GB Q8_0 表） | `PLE direct read probe: 101219 rows/s (fine)`；开启 `SSD is kept awake while rows are read`（100ms 无读后摸一页保持 SSD 清醒，最长 60s） | ⚪ **按行读 + 行缓存，不全表锁死**（每 token 只读几行，mmap 比全表锁 21.76 GB 更省内存） |
+| 多轮会话停放缓存 | `conversation cache sized from the free RAM: 4864 MiB for up to 4 parked conversations`（按空闲 RAM 自动定容） | ⚪ 普通可分页缓存（仅缓存会话 KV 快照，不影响权重与 KV 锁页区） |
+
+### 8.2 补测最后两个未测引擎开关（均负优化，确认默认即天花板）
+
+同口径 `bench2`（temperature 0，`short` 上限 480 / `code` 520 / `long` 260）：
+
+| 配置（融合 Q8 512K） | short | code | long | 57K 深提示 | 结论 |
+|---|---:|---:|---:|---:|---|
+| 标准默认参数（同环境基线） | 116.8 ~ 122.8 | 135.6 ~ 137.1 | 136.6 | 125.5 ~ 127.5 | 🟢 最优 |
+| `STRATA_PIN_BY_NEED=1`（环境变量注入；日志确认 `4908 ranges registered, 11548 MiB`） | 124.8 | **123.6** | **120.2** | — | 🔴 code -9%、long -12%（静态画像钉死热专家，牺牲动态路由自适应） |
+| `--set kv-resident=8192`（KV 显存驻留砍半） | 114.5 | 118.9 | 119.2 | 115.5 | 🔴 全面 -8~15%（损失的 KV 命中远大于多出的几十个专家槽） |
+
+测试结束后均已恢复标准参数：`user_args` 仅 `['--pool-workers','4','--prefill','2048','--vram-reserve-mib','200']`，`expert_slots=5838`。恢复后实测短文本可达 **124.3 ~ 131.0 t/s**。
+
+### 8.3 PolyStrata Windows A/B（`v0.2.20-poly.18` / 引擎 0.1.66，官方 Windows 包 + `serve.server`）
+
+环境注意：官方 Windows zip 不带 CUDA DLL（缺 `cublas64_13.dll` 时报 `0xC0000135` 静默退出），需自行补齐 `cublas`/`cublasLt`/`cudart` 13；`--serve` 是 stdio 帧协议，HTTP OpenAI 接口来自仓库的 `terminal/serve/server.py`。另：**Strata 的 prepared trunk 不含 MTP 层（`blk.40` 张量数为 0），PolyStrata 无法直接加载融合 trunk**，因此 PolyStrata 测的是未融合原始 GSQ 分片（同底模权重，差 OpenCode LoRA 的 ±1~3%），PLE 用 `--shard` + `--ple-gguf` 显式指定 Q8 表。
+
+| 引擎 / 配置 | 专家槽 | short | code | long（16K 提示） | 57K 深提示 decode | 判定 |
+|---|---:|---:|---:|---:|---:|---|
+| Strata 融合 Q8 512K（主力） | 5838 | **116.8 ~ 122.8** | **135.6 ~ 137.1** | **136.6** | 125.5 ~ 127.5 | 🟢 综合最强 |
+| Poly P1：内置 MTP + `kv q4_0 --kv-resident 16384` | 6877 | 94.3 | 98.1 | 104.3 | 103.2 | 🔴 慢 20~28% |
+| Poly P2：P1 + `--vram-physical --disable-wddm-cliff-cap` | 7477 | 96.8 | 102.0 | 109.9 | 112.8 | 🔴 仍慢 |
+| Poly P3：DFlash2 外接草稿器 + `--vram-physical` | 7367 | 99.9 | 116.8 | 121.1 | 112.2 | 🟡 追近但仍低 |
+| Poly P5：DFlash2 + `--kv-block-cache 16384 --draft-head-q4 --vram-physical` | 7804 | 113.1 | 129.1（峰值 136.0） | 120.0 | 111.1 | 🟡 接近 |
+| **Poly P7（Poly 最佳综合）**：`kv-block-cache 8192` + `--draft-head-q4` + `--expert-swaps 128` + `--vram-physical` | 7804 | 112.8 | 132.6 | 118.7 | **130.6（峰值 143.3）** | 🟡 仅深提示反超 |
+
+结论：**🔴 不换 PolyStrata**。它加载快（16~18s）、槽位多（最高 8076），但 decode 时 GPU 功耗只有 110~145W（Strata 166W），瓶颈在 CPU 调度/同步与动态缓存伸缩；OpenCode 最看重的短代码 decode 整体落后。质量抽检 8 题代码为 6/8（Strata 融合版 8/8）。另外其内置 `--mtp` 与 `kv-block-cache` 的设计经验可参考，但不值得为此放弃融合 trunk 与管理器生态。
+
+### 8.4 短文本能冲到 220 t/s 吗？——实测答案
+
+同一在线服务、不改启动参数实测：
+
+| 文本类型 | decode tok/s | 草稿接受率 | 结论 |
+|---|---:|---:|---|
+| 常规问答短文本 | **127.7 ~ 128.5 t/s**（日常区间 118~137） | 65~66% | 🔴 正常短文本冲不到 220 |
+| 重复英文句子 | 175.5 t/s | 79.2% | 🟡 高重复但非极致 |
+| **数数（1 写到 200 / 1 写到 300）** | **212.0 / 212.5 t/s** | **94~95.3%** | 🟢 极限高可预测文本可到 ~212，但离 220 仍差 3.5% |
+
+原因：即便草稿接受率达 94%，投机验证窗口的每步固定开销 + 显存外专家的 PCIe 搬运仍把吞吐封在 ~212 t/s 附近。**常规文本物理上限约 135 t/s**；220 在 3060 12GB 上不可达。做演示峰值可用计数题稳定复现 ~212 t/s（截图真实有效）。
+
+### 8.5 DeepSeek-V4.1-Flash 本机换后端实测（不换权重的前提下）与“3060 37 t/s”核查
+
+同一台 **48G RAM + RTX 3060 12GB + 铠侠 1TB NVMe（C/D 同盘分区）**：
+
+- 用户本地已有 **1017 IQ2_XXS 全部 6 分片 + mmproj**（ModelScope 字节数核对 100% 完整：第 1 片官方即为 5,780,704 B 纯元数据片；`00006` 为共享 `DeepSeek-V4.1-Flash-Engram-IQ4_NL.gguf` 110.60 GB，元数据 `split.no=5`）。
+- 当前部署的 Strata control **0.1.83 不支持 DeepSeek**（`retired.py`：0.2.14 于 11-15 下架 1017；0.2.39~0.2.41 于 12-23 恢复且仅支持 **1214**，需独立 `strata-dsv41` 引擎；1017 Engram 与 1214 不可混用）。
+
+| 后端（均跑 1017 IQ2_XXS，不换模型文件） | 实测 decode | 预填 | 关键现象 / 原因 | 判定 |
+|---|---:|---:|---|---|
+| llama.cpp build 13714（`-cmoe` CPU 专家，专家分片全放 NVMe SSD） | **0.65 ~ 0.73 t/s** | 0.67~0.83 t/s | GPU 功耗 14~26W 闲置；NVMe 读 385MB/s；mmap 页缓存把可用 RAM 压到 143MB；97% 专家靠 6 核 CPU 反量化计算 | 🔴 不可用 |
+| Magnitude 0.3.44（本机旧缓存引擎） | 无法进入推理 | — | 满血 12G 显存下也报 `recurrent_chunked:true` `has no certified layout` 丢弃 DeepSeek | 🔴 引擎旧布局不支持 |
+| **Magnitude 0.3.53（最新，含配套新引擎）** | **暖机短输出 3.02 ~ 3.36 t/s**；长思考 450 token **1.38 t/s** | 2.2~4.7 t/s | 关 DSpark 草稿器、跑通用 ISTA GGUF；GPU 功耗 60~87W，偶有内核编译脉冲；20s 加载、输出连贯 | 🟡 能跑但仅 1.4~3.4 t/s |
+| 当前 Qwen4 融合版（对照） | **124 ~ 137 t/s** | ~1450 t/s | 显存专家槽 + KV 锁页 + DFlash2 | 🟢 快 40~90 倍 |
+
+对网传“3060 跑 1214 达 37 t/s”文章的溯源核查：
+- 37 t/s **不在 Strata 官方 `0.2.39` release notes**（正式日志给 3060 的数字是 **24~32 t/s 普通模式 / 约 31 t/s 带 DSpark**）；37 来自作者 X 宣传图的“最高生成速度”（帖文注明 32/64GB 内存 + BF16 PLE 表），被自媒体拼接成“普通模式稳定 32 t/s”。
+- 表里 **1.25 BPW** 模型**未公开发布**（公开仓库仅 IQ1_S 1.50 / IQ1_M 1.75 / IQ2_XXS 2.00；0.2.39 曾指向缺失的 1.25 文件后改回公开档）。
+- 公开档实测远低于峰值宣传：社区 5060 Ti 16G+32G RAM 跑 IQ1_S（关 DSpark）**平均 9.5 t/s**；3060 报告 **5~8 t/s**；另一篇二手文作者自己在 64G 内存实测为 **7 t/s**；Strata 0.2.13 官方文档记录 `strata-dsv41` 在 3060 12G + 46G RAM 上跑 2.00 bpw 为 **8~10 t/s（code 9.9）**、预填约 149 t/s。
+- 因此即便后续换 Strata `dsv41` 专用后端跑 1017，在 **48G 内存**下的合理预期也只有个位数 tok/s，且 OpenCode 大上下文预填（150~390 t/s）很慢；**不适合替代 Qwen 融合版做日常编程主力**。
+

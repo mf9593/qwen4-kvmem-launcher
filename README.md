@@ -8,7 +8,9 @@
 > 下载地址、精确字节数与 SHA-256 都在 [`manifest/restore.json`](manifest/restore.json)，
 > 逐步复原见 [`REPRODUCE.md`](REPRODUCE.md)。
 
-> **2026-12-26 更新**：完成 **无审查（SC117 abliterated）× OpenCode 特调 LoRA 融合版**（Q8_0 trunk + Q8_0 PLE，Strata q4-lite 0.1.93 + DFlash2）部署与实测：512K code 129~130 / 256K code 137 tok/s，26 万级上下文 ~100 tok/s，质量 code_eval 8/8、code_eval2 6/6、迷你 IQ 18/18。完整过程、参数、GitHub 数据对比与踩坑见 **[docs/FUSED_DEPLOY_2026-12-26.md](docs/FUSED_DEPLOY_2026-12-26.md)**（硬件主板仅记型号 B560M）。
+> **2026-12-26 更新**：完成 **无审查（SC117 abliterated）× OpenCode 特调 LoRA 融合版**（Q8_0 trunk + Q8_0 PLE，Strata q4-lite 0.1.93 + DFlash2）部署与实测：512K code 129~135 / 256K code 137 tok/s，26 万级上下文 ~100 tok/s，质量 code_eval 8/8、code_eval2 6/6、迷你 IQ 18/18。完整过程、参数、GitHub 数据对比与踩坑见 **[docs/FUSED_DEPLOY_2026-12-26.md](docs/FUSED_DEPLOY_2026-12-26.md)**（含下午新增锁页核验、PolyStrata A/B、220 峰值测试与 DeepSeek 后端实测；硬件主板仅记型号 B560M）。
+>
+> **🔧 本地一键融合（只传 13.1 MB LoRA，不传模型）**：本仓库已直接附带 OpenCode LoRA 适配器小文件（`adapters/Qwen4-35B-A3B-opencode-adapted-lora-F16.gguf`，13.14 MiB，Apache-2.0）与合并脚本 `scripts/build_adapted_trunk_cli.py`（默认 Q8_0 输出、带结构自检与 SHA-256）。拿你自己的本地底模 GGUF 或 Strata trunk 几分钟即可在本地融合，完整步骤与回滚见 **[docs/LORA_FUSION_GUIDE.md](docs/LORA_FUSION_GUIDE.md)**。
 
 ---
 
