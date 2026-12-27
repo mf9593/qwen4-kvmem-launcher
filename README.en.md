@@ -14,6 +14,8 @@ consumer hardware — specifically an **RTX 3060 12 GB with 32 GB of DDR4-2667**
 > **2026-12-26 update:** full deployment record of the fused **uncensored (SC117 abliterated) × OpenCode LoRA** build (Q8_0 trunk + Q8_0 PLE, Strata q4-lite 0.1.93 + DFlash2): 512K code 129~135 / 256K code 137 tok/s, ~100 tok/s in a ~260K-token session, quality code_eval 8/8, code_eval2 6/6, mini-IQ 18/18. Process, flags, GitHub benchmark comparison and pitfalls: **[docs/FUSED_DEPLOY_2026-12-26.md](docs/FUSED_DEPLOY_2026-12-26.md)** (board recorded as model B560M only; now includes host-RAM pin checks, PolyStrata Windows A/B, ~212.5 tok/s burst test and DeepSeek backend tests).
 >
 > **🔧 Local fusion, small files only:** this repo ships **only the 13.1 MiB LoRA adapter** (`adapters/`, Apache-2.0) plus `scripts/build_adapted_trunk_cli.py` (defaults to `--dtype q8_0`, post-merge validation). Merge locally into your own GGUF shard 1 or Strata prepared trunk — no 15 GB model download or upload needed. Guide: **[docs/LORA_FUSION_GUIDE.md](docs/LORA_FUSION_GUIDE.md)**.
+>
+> **2026-12-27 update:** added a hardware-bound handoff & acceptance scope ("find a faster scheme on this exact machine, or state the ceiling"), sanitized host/driver/disk specs, key-free 512K start/restore commands, and full local benchmarks plus a **rejected/closed list** for Qwen4, Brilliance, full-BF16 H3, INT8 1080p and zero-cost DeepSeek tuning: **[docs/HANDOFF_20261227.md](docs/HANDOFF_20261227.md)** and **[docs/REJECTED_20261227.md](docs/REJECTED_20261227.md)**; raw records in `docs/QWEN4_LOCAL_20261227.md`, `docs/BRILLIANCE_20261227.md`, `docs/H3_BENCH_20261227.md` (board recorded as B560M only; no keys or private paths).
 
 ---
 
