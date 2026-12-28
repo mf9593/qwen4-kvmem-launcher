@@ -13,6 +13,8 @@
 > **🔧 本地一键融合（只传 13.1 MB LoRA，不传模型）**：本仓库已直接附带 OpenCode LoRA 适配器小文件（`adapters/Qwen4-35B-A3B-opencode-adapted-lora-F16.gguf`，13.14 MiB，Apache-2.0）与合并脚本 `scripts/build_adapted_trunk_cli.py`（默认 Q8_0 输出、带结构自检与 SHA-256）。拿你自己的本地底模 GGUF 或 Strata trunk 几分钟即可在本地融合，完整步骤与回滚见 **[docs/LORA_FUSION_GUIDE.md](docs/LORA_FUSION_GUIDE.md)**。
 >
 > **2026-12-27 补充**：新增「限定本机硬件、只判断是否存在更快提速方案」的交接与验收口径、脱敏硬件/环境规格、无密钥启动与恢复 512K 命令，以及 Qwen4 / Brilliance / H3 满血 / INT8 1080p / DeepSeek 0 元组合的完整实测与**已否定清单**：**[docs/HANDOFF_20261227.md](docs/HANDOFF_20261227.md)**、**[docs/REJECTED_20261227.md](docs/REJECTED_20261227.md)**；原始数据另见 `docs/QWEN4_LOCAL_20261227.md`、`docs/BRILLIANCE_20261227.md`、`docs/H3_BENCH_20261227.md`（主板仍仅记 B560M，无密钥与私人路径）。
+>
+> **2026-12-28 更新**：实测把 `--set prefill=2048` 提到 **8192**，长文预填稳定 **+30~35%**（57K 39.4s→30.0s，15.7K 10.7s→7.7s），short/code decode 不变；`bat/` 7 个 Strata 启动脚本与标准恢复脚本已切换为 `prefill=8192`，详见 **[docs/PREFILL_8192_20261228.md](docs/PREFILL_8192_20261228.md)**。
 
 ---
 
@@ -192,7 +194,7 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 > - CPU / 主板 / 显卡：i5-11400 / B560M / RTX 3060 12GB（**负载时显卡链路为 PCIe 4.0 x16**，空闲自动降 Gen1）
 > - 内存：**DDR4-3200**（12-23 复测为 2×16GB 对称双通道 3200；12-24 扩为 **3×16GB=48GB**，其中 32GB 双通道 + 16GB 单通道 Flex 模式，频率仍为 3200）
 > - 系统盘：NVMe SSD；Windows 11
-> - 软件版本：Strata **0.2.41 / q4-lite 引擎 0.1.93**（`--drafting dflash2 --kv q4_0 --prefill 2048`）；KVMem **v0.20.poly1**（`defer=4`）
+> - 软件版本：Strata **0.2.41 / q4-lite 引擎 0.1.93**（`--drafting dflash2 --kv q4_0 --prefill 8192`）；KVMem **v0.20.poly1**（`defer=4`）
 > - 对比旧数据（GitHub 2026-12-17/18）的平台：**H510 主板（PCIe 3.0 x16）+ DDR4-2666（标称 2667）32GB**，Strata **0.2.33 / q4-lite 0.1.81**
 > - 说明：12-24 测试时桌面有少量常驻后台活动（模拟器、下载服务等），decode 指标存在 ±5~10% 轮间波动。下表 numbers/code 为两轮共 10 次的合并中位/最高，prefill 与冷→暖 decode 为两轮均值。
 
@@ -252,7 +254,7 @@ python kvmem_start.py lan 2 q8_0 headroom hmib=1024 defer=4 max=32768 tb=8192 po
 - 解释了此前 `0.2.40` 测试零提速的原因：官方承认旧 feed 有 bug（#11057），把 Qwen4 用户一直钉在 `0.1.89`，升 0.2.40 时 Qwen4 引擎文件根本没换，直到 `0.2.41` 才换到 `0.1.93`。
 
 **启动参数与版本说明**：
-当前 `bat/` 下 Strata 脚本保持 `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200`（IQ4_XS 用 `reserve 64`），512K 窗口 `--context 524288`，另有 **256K 备份脚本** `bat/256K-Strata-IQ3_XXS.bat` 与 **KVMem 256K** 脚本 `bat/256K-KVMem-IQ3_XXS.bat`。
+当前 `bat/` 下 Strata 脚本保持 `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=8192 --set vram-reserve-mib=200`（IQ4_XS 用 `reserve 64`），512K 窗口 `--context 524288`，另有 **256K 备份脚本** `bat/256K-Strata-IQ3_XXS.bat` 与 **KVMem 256K** 脚本 `bat/256K-KVMem-IQ3_XXS.bat`。
 历史 0.2.33 上曾建议手动 pin q4-lite 引擎 0.1.81（当时 0.1.83 有 −14% 回归）；本次 0.2.41 直接跑默认激活的 **0.1.93** 引擎（`strata tune auto` 已实测确认当前参数在 quick 模式下即最优）。
 
 Strata 与 KVMem 脚本都用 `lan`（0.0.0.0，局域网可连）且共用端口 `18301`（同一时间只能跑一个引擎）→ 客户端需带 API key：脚本默认从 `C:\AI\api.key` 读取并传给 `--api-key-env STRATA_API_KEY`（KVMem 读 `KVMEM_API_KEY`），key 一致。

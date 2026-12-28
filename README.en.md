@@ -16,6 +16,8 @@ consumer hardware — specifically an **RTX 3060 12 GB with 32 GB of DDR4-2667**
 > **🔧 Local fusion, small files only:** this repo ships **only the 13.1 MiB LoRA adapter** (`adapters/`, Apache-2.0) plus `scripts/build_adapted_trunk_cli.py` (defaults to `--dtype q8_0`, post-merge validation). Merge locally into your own GGUF shard 1 or Strata prepared trunk — no 15 GB model download or upload needed. Guide: **[docs/LORA_FUSION_GUIDE.md](docs/LORA_FUSION_GUIDE.md)**.
 >
 > **2026-12-27 update:** added a hardware-bound handoff & acceptance scope ("find a faster scheme on this exact machine, or state the ceiling"), sanitized host/driver/disk specs, key-free 512K start/restore commands, and full local benchmarks plus a **rejected/closed list** for Qwen4, Brilliance, full-BF16 H3, INT8 1080p and zero-cost DeepSeek tuning: **[docs/HANDOFF_20261227.md](docs/HANDOFF_20261227.md)** and **[docs/REJECTED_20261227.md](docs/REJECTED_20261227.md)**; raw records in `docs/QWEN4_LOCAL_20261227.md`, `docs/BRILLIANCE_20261227.md`, `docs/H3_BENCH_20261227.md` (board recorded as B560M only; no keys or private paths).
+>
+> **2026-12-28 update:** `--set prefill=2048` raised to **8192**: long-context prefill is a stable **+30~35%** (57K 39.4s→30.0s, 15.7K 10.7s→7.7s) while short/code decode is unchanged; the Strata launch bats and the standard restore script now use `prefill=8192`. Details: **[docs/PREFILL_8192_20261228.md](docs/PREFILL_8192_20261228.md)**.
 
 ---
 
@@ -214,7 +216,7 @@ Order: `0.1.89 r1 -> 0.1.93 r1 -> 0.1.89 r2 -> 0.1.93 r2`, 2 bench passes per bo
 - Recommendation: keep **`0.1.93`** for daily short chat/coding (stable ~206 short-text decode plus upstream 6–16 GB prefill-crash fixes and RTX 30-series 128K recall fix at matching speed). Use `0.1.89` only if pure long-prompt prefill speed (~1.1 s faster at 16K) matters more.
 - Why `0.2.40` showed zero Qwen4 speed change earlier: upstream confirmed a feed bug (#11057) pinned Qwen4 users on `0.1.89`; the engine only moved to `0.1.93` in `0.2.41`.
 
-**Launch flags and versions**: Strata bats in `bat/` keep `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=2048 --set vram-reserve-mib=200` (`reserve 64` for IQ4_XS), `--context 524288`, plus the 256K backup `bat/256K-Strata-IQ3_XXS.bat`. On 0.2.33 we pinned q4-lite 0.1.81 historically; on 0.2.41 the bats run the default active **0.1.93** engine (`strata tune auto` confirmed current settings fastest in quick mode).
+**Launch flags and versions**: Strata bats in `bat/` keep `--drafting dflash2 --set pool-workers=4 --kv q4_0 --set prefill=8192 --set vram-reserve-mib=200` (`reserve 64` for IQ4_XS), `--context 524288`, plus the 256K backup `bat/256K-Strata-IQ3_XXS.bat`. On 0.2.33 we pinned q4-lite 0.1.81 historically; on 0.2.41 the bats run the default active **0.1.93** engine (`strata tune auto` confirmed current settings fastest in quick mode).
 
 All bats use `lan` (0.0.0.0) on port `18301` (run one engine at a time) → clients need an API key: the bats read `C:\AI\api.key` into `STRATA_API_KEY` / `KVMEM_API_KEY` (same key).
 

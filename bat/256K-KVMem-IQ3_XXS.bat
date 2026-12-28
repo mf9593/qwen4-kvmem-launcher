@@ -9,8 +9,9 @@ rem 统一：5 个脚本共用同一个密钥（读 C://AI//api.key）和同一个地址 http://127.0.
 echo ============================================================
 echo  Qwen4 KVMem - IQ3_XXS（256K 上下文）
 echo ============================================================
+call "C:\AI\bat\_api_info.bat" "Qwen4-35B-A3B"
 echo  API 地址 : http://127.0.0.1:18301/v1
-echo  局域网   : http://192.168.1.129:18301/v1
+echo  局域网   : http://%LAN_IP%:18301/v1
 echo  模型名称 : Qwen4-35B-A3B（/v1/models 里的 model 字段）
 echo  模型文件 : C:\AI\Model\IQ3_XXS\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
 echo  说明     : KVMem (PolyStrata) 稳定版；headroom hmib=1024；defer=4；pool=261120；ctx=262144（256K）；
