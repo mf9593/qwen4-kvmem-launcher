@@ -17,7 +17,7 @@ consumer hardware — specifically an **RTX 3060 12 GB with 32 GB of DDR4-2667**
 >
 > **2026-12-27 update:** added a hardware-bound handoff & acceptance scope ("find a faster scheme on this exact machine, or state the ceiling"), sanitized host/driver/disk specs, key-free 512K start/restore commands, and full local benchmarks plus a **rejected/closed list** for Qwen4, Brilliance, full-BF16 H3, INT8 1080p and zero-cost DeepSeek tuning: **[docs/HANDOFF_20261227.md](docs/HANDOFF_20261227.md)** and **[docs/REJECTED_20261227.md](docs/REJECTED_20261227.md)**; raw records in `docs/QWEN4_LOCAL_20261227.md`, `docs/BRILLIANCE_20261227.md`, `docs/H3_BENCH_20261227.md` (board recorded as B560M only; no keys or private paths).
 >
-> **2026-12-28 update:** `--set prefill=2048` raised to **8192**: long-context prefill is a stable **+30~35%** (57K 39.4s→30.0s, 15.7K 10.7s→7.7s) while short/code decode is unchanged; the Strata launch bats and the standard restore script now use `prefill=8192`. Details: **[docs/PREFILL_8192_20261228.md](docs/PREFILL_8192_20261228.md)**.
+> **2026-12-28 update:** `--set prefill=2048` raised to **8192**: long-context prefill is a stable **+30~35%** (57K 39.4s→30.0s, 15.7K 10.7s→7.7s) while short/code decode is unchanged; the Strata launch bats and the standard restore script now use `prefill=8192`. Details: **[docs/PREFILL_8192_20261228.md](docs/PREFILL_8192_20261228.md)**. See also **[docs/STATUS_20261228.md](docs/STATUS_20261228.md)** (three backends × two fused models, context/output limits, thinking mode A/B, Tundra 0.1.95 deployment & benchmarks, novel-writing test).
 
 ---
 
