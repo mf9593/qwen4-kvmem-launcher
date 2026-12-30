@@ -130,6 +130,21 @@ call bin\strata.cmd launch ^
 - 一次只能运行一个引擎（12GB 显存）；换脚本或换模型前先 `strata.cmd launch --stop`。
 - 停止/重启：`cd /d C:\AI\_strata\control183 && python\python.exe strata.py launch`（首次约 15~24s 就绪，重启约 24s）；引擎异常掉线（stale owner_host_lost）时用同样命令重新 `launch`。
 
+> **2026-12-30 更新：加装学习型专家画像（`expert_profile_save`）**
+> 在 launch 行尾追加（引擎 0.1.93 支持 `--expert-profile-save`）：
+> ```bat
+> --set "expert_profile_save=D:\Strata-data\models\qwen4-35b-a3b\prepared\GSQ-RCO-IQ3_XXS-abliterated\expert-profile-40x256.learned.bin"
+> ```
+> 并把 `install/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated.json` 里
+> 加 `expert_profile_save` 与 `expert_profile_save_every: 10` 两个键（launch
+> 重建配置时以 install 为 base，直接改 launch json 会被覆盖）。
+> 种子：把同目录 `expert-profile-40x256.bin` 复制成
+> `expert-profile-40x256.learned.bin`（81944 字节）。
+> **前提**：启动前用 `nvidia-smi` 确认显存空闲；不空闲则 `kv-resident`
+> 从 16384 被压到 8192，专家槽位被挤压，短文本从 217.2 掉回 153.8 tok/s。
+> 完整数据与「量化 vs 融合」大白话解释见
+> [`EXPERT_PROFILE_20261230.md`](EXPERT_PROFILE_20261230.md)。
+
 ### 3.3 OpenCode 接入
 
 `%USERPROFILE%\.config\opencode\opencode.jsonc` 增加本地 provider（示例，不含密钥）：
