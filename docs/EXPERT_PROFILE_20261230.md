@@ -188,6 +188,33 @@ copy expert-profile-40x256.bin expert-profile-40x256.learned.bin
 > **必读前提**：启动前 `nvidia-smi` 确认显存空闲；不空闲就先关掉占用程序，
 > 否则 `kv-resident` 会被压到 8192，画像收益归零。
 
+### 4.4 测试脚本（`tests/`，全部不带密钥）
+
+仓库 `tests/` 新增 4 个 Strata 测试脚本，**全部从环境变量 / 引擎配置读密钥，
+不含任何明文**（`STRATA_API_KEY` 环境变量优先，回退到
+`%LOCALAPPDATA%\Strata\launch\*.json` 里的 `api_key`）：
+
+| 脚本 | 用途 | 端口 |
+|---|---|---|
+| `tests/bench_strata_4.py` | 同口径 short/code/long 速度 bench | 18301 |
+| `tests/bench_strata_ctx.py` | 256K/512K 上下文 prefill/decode | 18301 |
+| `tests/code_eval_strata.py` | code 质量（8 题，1 个 Python 代码块） | 18301 |
+| `tests/code_eval2_strata.py` | code 质量进阶（6 题：正则/n 皇后/接雨水…） | 18301 |
+
+运行示例（先启动 4.3 的 bat，再另开窗口）：
+
+```bash
+set STRATA_API_KEY=<C:\AI\api.key 内容>   # 或启动脚本已把密钥读进环境
+python tests/bench_strata_4.py
+python tests/code_eval_strata.py
+python tests/code_eval2_strata.py
+```
+
+> 说明：`_code_eval*.py` 原版在 `ask()` 里漏了 `Authorization` 头（会 401），
+> 入仓副本已补上「环境变量→配置」的密钥读取并注入请求头；`_bench*.py`
+> 原本就带此逻辑。`_full_check.py`（18200 KVMem 旧回归，硬编码明文密钥）
+> **未入仓**，因其违反「脚本不带密钥」。
+
 ---
 
 ## 5. 结论
