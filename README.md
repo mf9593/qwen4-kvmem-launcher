@@ -15,6 +15,8 @@
 > **2026-12-27 补充**：新增「限定本机硬件、只判断是否存在更快提速方案」的交接与验收口径、脱敏硬件/环境规格、无密钥启动与恢复 512K 命令，以及 Qwen4 / Brilliance / H3 满血 / INT8 1080p / DeepSeek 0 元组合的完整实测与**已否定清单**：**[docs/HANDOFF_20261227.md](docs/HANDOFF_20261227.md)**、**[docs/REJECTED_20261227.md](docs/REJECTED_20261227.md)**；原始数据另见 `docs/QWEN4_LOCAL_20261227.md`、`docs/BRILLIANCE_20261227.md`、`docs/H3_BENCH_20261227.md`（主板仍仅记 B560M，无密钥与私人路径）。
 >
 > **2026-12-28 更新**：实测把 `--set prefill=2048` 提到 **8192**，长文预填稳定 **+30~35%**（57K 39.4s→30.0s，15.7K 10.7s→7.7s），short/code decode 不变；`bat/` 7 个 Strata 启动脚本与标准恢复脚本已切换为 `prefill=8192`，详见 **[docs/PREFILL_8192_20261228.md](docs/PREFILL_8192_20261228.md)**。另见 **[docs/STATUS_20261228.md](docs/STATUS_20261228.md)**（三后端两模型现状、上下文/输出上限、thinking none/high A/B、Tundra 0.1.95 部署法与实测、写小说测试）。
+>
+> **2027-01-01 更新**：用 Strata **官方基准套件**（`strata_bench.py --long --runs 3`）实测并与官方收录的 3060+3080 双卡基准同口径对比：**预填充全面领先**（4K 1,958 vs 1,008 tok/s，16K 2,090 vs 1,734，32K 2,043 vs 1,942），解码同档（short chat 104.4 vs 124.8，agent 191.8 vs 178.1，区间重叠）；引擎 0.1.100（最新 release v0.2.48）。另实测 seppia v0.8.7（IQ3_XXS 83/101/94 wall tok/s、UD-Q4_K_XL 22~29，均不敌融合版）与视频流行调参（kv-resident 0 / kv-grow / ple-io direct 等 A/B 全噪声），原始数据见 **[docs/GITHUB_BENCH_20270101.md](docs/GITHUB_BENCH_20270101.md)** 与 [docs/bench-20270101-rtx3060/](docs/bench-20270101-rtx3060/)。
 
 ---
 
